@@ -1,3 +1,158 @@
+# Staff release — Dec 2, 2026 (convention brand, sign-in, My Day, map, Chapter Funds, schedule update)
+
+**Do the steps in SETUP_Dec2026.md in order — run the SQL before uploading the code.**
+
+**Files:** `index.html`, `src/App.jsx`, `src/supabase.js` (replace) · `src/schedulePatchDec2.js`,
+`supabase/02_staff_signin.sql`, `public/brand/` (4 images), `public/maps/` (2 images) (new).
+Keep every other file as is.
+
+- **Convention brand:** Florida 2027 logo palette (deep teal, palm green, sage, seafoam, sunset peach on cream),
+  Montserrat + Lato. Logo in the header, loading screen and sign-in; favicon + phone home-screen icon.
+- **Sign-in for everyone:** emailed 6-digit code (or the link in the email); stays signed in on that phone.
+  Only people on the new **Access** list (admin tab) get in. Roles: Staff (sees everything but the budget),
+  Editor (+ edits schedule, staff plan, contacts, FAQ, map, announcements), Admin (everything).
+  Old shared password still works as a fallback for admins.
+- **Security fix:** database rules now block anyone who isn't signed in and on the list; budget, income,
+  tracker, sponsors and Chapter Funds are admin-only. (Before: all Hub data, including the budget, was readable
+  with the public key.)
+- **Edit safety:** every save is version-checked. If someone else saved first, nothing is overwritten — their
+  version loads and you're told to redo your change. Screens update live when someone saves.
+- **Activity log** records each person's name (was always "Andrew"); directory/FAQ/map edits are logged too.
+- **Tentative / internal** checkbox on events hides them from staff until confirmed. **Who it's for** label
+  on events (Staff only, Private, Invitation only, Guests; $100 …).
+- **My Day** (new home tab): pick your name once → right now / up next / your day, rooms open the map,
+  add to calendar, what's happening in the hotel now, who to call, Staff Office.
+- **Announcements:** editors post updates (optionally urgent) that show at the top for all staff.
+- **Contacts:** tap to call or text.
+- **Map rebuilt:** Conference Center floors 1–2 traced from the hotel plan; rooms light up with what's in
+  them by day and time (or right now during the week); tap a room for its full day; search; "what's where"
+  list; around-the-resort spots; the hotel's own floor plan and resort map.
+- **Chapter Funds** (Budget → Chapter Funds, admin only): per open chapter — Jan 2027 membership, delegate
+  allotment (auto 1/2/3 by size, override allowed), delegates registered, fund balance, available for
+  grants, grant status, amount approved, flights, notes. Filters (ACB/HQ, grant status, agreement outstanding,
+  has delegates registered), totals row, HQ-run chapters still needing the combined request, outstanding-
+  agreement badge, CSV export. Rows come from a one-time CSV import banner — the CSV is never in the code.
+  Money columns stay locked if the Hub detects the database is still readable without sign-in.
+- **Schedule update (Dec 2)** — Apply banner in Schedule: descriptions + audience labels for every event
+  (from the event descriptions doc); Staff Meal 5:00–5:45; Initial Staff Meeting 5:45–6:00 in Gold Office;
+  Food Truck Friday → Porte Cochere; new Saturday Lunch — Food Trucks (12–1, Porte Cochere); Closing Dance Party
+  → After Party (confirmed); Pre-Dinner Reception confirmed 5:30–6:30; new menu text for the Welcome Reception,
+  Pillar Street and Closing Banquet; Friday guest excursion split into the Little Havana ($100) and Wynwood
+  ($125) tours; ICA room, Business Operations and Registration Experience open Thu–Sat; Registration Opens
+  drops the old History Library room; golf gets a location.
+
+# Budget update — Nov 19, 2026 (grantability per J. Christopher call)
+
+**Files:** `src/budgetPatchNov19.js` (new), `src/App.jsx`. Apply the banner in Admin → Budget. Only grant tiers change.
+
+- **Method:** direct costs of educational segments = 100% ("Direct-Ed"); every other cost undergrads share in
+  = undergrad share × educational % ("Program %", replaces "UG-Shared"). Foundation- and Housing-paid lines are
+  funded directly and stay Non-grantable.
+- **Educational %** is now set by hours in the Budget header: Educational hrs (default 8: Explore + Apply) and
+  Fraternal hrs (default 7.75: ICA 1 + ICA 2 + Bond Eternal + Closing Banquet). 8 ÷ 15.75 = 51%. Set Fraternal
+  hrs to 5.75 if counsel's letter leaves the banquet out (58%).
+- Grant math uses each line's undergrad share (135 of 469 for "All" lines); Direct-Ed "All" lines (Headshots)
+  count only the undergrad share. Expense Tracker grant column follows the same math.
+
+# Budget follow-up — Nov 18, 2026 (b)
+
+**Files:** `src/budgetPatchNov18b.js` (new), `src/App.jsx`. A small banner in Admin → Budget renames
+"Undergraduate Travel Expense" to "Undergraduate Delegate Hotel & Meals" and removes any airfare line
+(the first Nov 18 upload was applied before that step existed). The Overview card now compares the
+Foundation **grant** (Grant Support) with grantable spend instead of Foundation Reimbursement.
+
+# Budget update — Nov 18, 2026 (grantability per tax counsel)
+
+**Files:** `src/budgetPatchNov18.js` (new), `src/App.jsx`. Admin → Budget shows the banner once the
+Nov 10 budget update is applied; **Apply to live budget** saves it. Income is not changed.
+
+- **Grant tiers** replace the grantable checkbox + %: Direct-Ed (100%), UG-Shared (× UG-Shared rate,
+  editable in Budget, default 50%), Non-grantable. Staff-time lines count only when ticked "time-tracked".
+  Lines saved before tiers fall back to their old grantable/grantPct.
+- **Tagged:** Direct-Ed = Educational Sessions + six new $0 UG Ed lines (Explore/Museum of Discovery &
+  Science, HandsOn South Florida supplies, facilitators + presenters, 305 buses, Palmetto room rental,
+  Pinnacle education AV). UG-Shared = all Undergraduate Travel lines. Everything else Non-grantable.
+- **Staff Ed Time** ($0, Direct-Ed, needs daily time records) and **Direct Mail – Alumni Registration
+  Drive** ($3,000, Fraternity, Non-grantable) added.
+- **Overview:** "Grantable vs. eligible pool" KPI with % of total budget as the secondary stat (old target
+  text removed); Foundation reimbursement vs. grantable variance card (also on the Foundation tab);
+  editable Notes field with the J. Christopher 11/17/26 note.
+- **Undergrad travel:** the Fraternity no longer pays it, so any airfare line is removed and the category is
+  renamed "Undergraduate Delegate Hotel & Meals" (hotel + meals stay, UG-Shared).
+- **Foundation grant card** compares grantable spend with the grant line ("Grant Support") in Income, not
+  Foundation Reimbursement, which now nets the Foundation's own event costs to $0.
+- **Expense Tracker** grant column now follows the tagged budget line's tier.
+- Seed expenses regenerated with the patch applied.
+
+# Schedule + budget update — Nov 10, 2026 (Housing + Foundation meetings)
+
+**Files:** `src/App.jsx` (changed), `src/schedulePatchNov10.js` (new), `src/budgetPatchNov10.js` (new).
+Keep `src/schedulePatch.js` and `src/budgetPatch.js` from Nov 5 (unchanged, included). No Supabase schema change.
+
+**How it applies:** updates now run in order. After deploy, Admin → Schedule shows the Nov 5
+banner first if it hasn't been applied yet; once it is, the Nov 10 banner appears. Same for
+Admin → Budget. Nothing is saved until you click Apply.
+
+**Schedule (7 edits)**
+1. History Library + Housing Experience combined → "Housing Experience + History Library",
+   Palmetto 11, open Fri–Sat, owners Amy Poklinkoski / Elizabeth Allouche. TV added to AV.
+2. Singing Pilgrims rehearsals (Thu/Fri/Sat) → Palmetto 10, since Palmetto 11 is now the
+   Housing Experience all weekend.
+3. Thu 11 AM → "Housing Committee + Housing Board Meetings" at the same time (Keys Boardroom + Palmetto 4).
+4. ICA Session 1 description notes Ken's housing remarks launching the room.
+5. New: Housing VIP Reception, Fri 5:00–5:45 PM, Palmetto 11 (private, sponsor-paid, Housing-led).
+6. Pillar Street setup: paddle raise is the only ask; silent auction runs all weekend; no live auction.
+7. Saturday Alumni Experiences setup: ~$50 each, first come first served + waitlist (pending Phil/Justin).
+
+**Budget (3 edits)**
+1. New Housing line: "Housing Experience + History Library — room build (Palmetto 11)", $5,000.
+2. History Library line renamed as the archive display inside that room (stays $1,000, Fraternity).
+3. Income: Housing Corp Reimbursement = all Housing-tagged lines, so Housing nets to $0.
+
+Not included (waiting on decisions, final by Jan 19): Saturday ticket prices in the Income tab,
+catering per person, 1899/giving society event, Michelle's Closet.
+
+# Budget update — Nov 5, 2026
+
+**Files:** `src/budgetPatch.js` (new), `src/App.jsx`. Admin → Budget shows a gold banner with
+17 line edits and the net effect on the convention budget; **Apply to live budget** saves them.
+Covers Foundation budget v6 (Pillar Street catering at $95 × 459, auction vendor, storefronts,
+AV, MC split, Alcove, No. 1 Pillar Street, Saturday wine + cigar), Michelle's Closet
+(Men's Wearhouse kits + Thursday tailoring, Foundation fund), 1899 Society removed, bourbon
+dropped, and the Foundation Reimbursement recalculated to match. Lines with Expense Tracker
+actuals are zeroed, never deleted.
+
+**Schedule v3:** room decisions folded into the schedule update (Alcove → Palmetto 7, Alumni Ed
+→ Palmetto 1–3, food trucks outdoors by the Majestic, No. 1 Pillar Street + dance party +
+pre-dinner reception in the Majestic Foyer, Pilgrim Degree ballroom-only) and AV companies
+aligned to rooms (Pixel Point = Majestic Ballroom, Pinnacle Live = everything else).
+
+# Schedule update — Nov 5, 2026
+
+**Files:** `src/App.jsx` (changed), `src/schedulePatch.js` (new). No Supabase schema change.
+
+The live schedule is stored in Supabase, so the edits ship as a one-time update you
+apply from the Hub. After deploy, open the Hub → Admin → Schedule. A gold banner lists
+all 15 edits with a status for each ("change", "already done", or "not found"). Click
+**Apply to live schedule** to save them (logged in Activity). The banner then disappears.
+
+**v2 additions (same banner):** ICA titles (Session 1: Next Era in Action · Session 2:
+Next Era of Value), Saturday evening times (reception 5:30–6:30, banquet 7–9), Closing
+Dance Party 9–11 (tentative), Welcome Reception awards notes, No. 1 Pillar Street
+stewardship station (ongoing Wed–Sat), and a description on every event.
+
+**Descriptions:** events now have a Description field (edit modal). It shows under the
+event name in List and Hour-by-hour, in the Day-of hover, and is searchable. The update
+only fills descriptions that are blank, so anything you've typed is kept.
+
+**Staff Plan sync:** event blocks pick up this update's changes (times, rooms, names) only
+where the block still matched the old event, so deliberate early arrivals stay put.
+Duty/floating blocks aren't touched. Event blocks with no matching event are listed in the
+banner for a manual look; nothing is deleted.
+
+Seed data in `App.jsx` was regenerated with the same edits, and "Hotel Lobby Bar" was
+added to the room picker.
+
 # Convention Hub — refinement pass (Staff Plan, Calendar, Budget)
 
 This update adds five requested features. **No Supabase schema change is needed** —

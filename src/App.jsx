@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
-import { LayoutDashboard, Wallet, CalendarClock, HelpCircle, Map as MapIcon, Users, Search, Plus, Trash2, X, ChevronDown, MapPin, Phone, FileText, FileSpreadsheet, Upload, Image as ImageIcon, ArrowLeftRight, User, CalendarDays, Pencil, Check, Loader2, RefreshCw, Download, Copy, ExternalLink, History, ShieldCheck, AlertTriangle, Handshake, Building2, GraduationCap, Clock, Tv } from "lucide-react";
+import { LayoutDashboard, Wallet, CalendarClock, HelpCircle, Map as MapIcon, Users, Search, Plus, Trash2, X, ChevronDown, MapPin, Phone, FileText, FileSpreadsheet, Upload, Image as ImageIcon, ArrowLeftRight, User, CalendarDays, Pencil, Check, Loader2, RefreshCw, Download, Copy, ExternalLink, History, ShieldCheck, AlertTriangle, Handshake, Building2, GraduationCap, Clock, Tv, Mail, MessageSquare, Megaphone, Navigation, Coffee, Info, LogOut } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie, CartesianGrid } from "recharts";
-import { supabase, sget, sset, signInWithPassword, signOut, getSession, uploadMapImage } from "./supabase.js";
+import { supabase, sget, sset, kload, ksave, subscribeKV, anonCanRead, sendCode, verifyCode, signInWithPassword, signOut, getSession, getMe, listUsers, saveUser, deleteUser, uploadMapImage } from "./supabase.js";
 import * as SchedNov5 from "./schedulePatch.js";
 import * as SchedNov10 from "./schedulePatchNov10.js";
+import * as SchedDec2 from "./schedulePatchDec2.js";
 import * as BudgetNov5 from "./budgetPatch.js";
 import * as BudgetNov10 from "./budgetPatchNov10.js";
 import * as BudgetNov18 from "./budgetPatchNov18.js";
@@ -13,6 +14,7 @@ import * as BudgetNov19 from "./budgetPatchNov19.js";
 const SCHEDULE_PATCHES = [
   { id: SchedNov5.PATCH_ID, label: SchedNov5.PATCH_LABEL, preview: SchedNov5.previewSchedulePatch },
   { id: SchedNov10.PATCH_ID, label: SchedNov10.PATCH_LABEL, preview: SchedNov10.previewSchedulePatch },
+  { id: SchedDec2.PATCH_ID, label: SchedDec2.PATCH_LABEL, preview: SchedDec2.previewSchedulePatch },
 ];
 const BUDGET_PATCHES = [
   { id: BudgetNov5.BUDGET_PATCH_ID, label: BudgetNov5.BUDGET_PATCH_LABEL, preview: BudgetNov5.previewBudgetPatch,
@@ -37,9 +39,16 @@ function nextPatch(list, meta, pendingOf){
 /* Storage + auth + image uploads now come from Supabase. See src/supabase.js */
 
 /* ----------------------------- brand palette ----------------------------- */
-const C = { ink:"#16201d", paper:"#f5f3ec", card:"#ffffff", line:"#e5e1d6", deep:"#0d3b34", nile:"#14564c", gold:"#c1973f", goldSoft:"#f4ecd9", pos:"#1f7a5c", warn:"#b9852a", neg:"#b34a30", muted:"#6c7269", chip:"#eef1ea" };
-const CAT_COLORS = ["#0d3b34","#14564c","#2f7d6b","#c1973f","#9c6b2e","#5b8c7b","#7a9e57","#b34a30","#46615a","#86733f","#3a5d54"];
-const ENTITY_COLORS = { Fraternity:"#0d3b34", Foundation:"#c1973f", Housing:"#2f7d6b" };
+/* Convention brand — Delta Sigma Phi Convention Florida 2027 logo palette:
+   deep teal #22423f (type), darkest teal #0a3e3b (header/nav), palm green #4e7260, sage #8c9a78,
+   seafoam #b9cdcc, sunset peach #f7b691, Florida cream #fff8f2. Montserrat + Lato for UI text
+   (same pairing as the convention-branded sponsorship packet). "gold" is the peach highlight —
+   use it on dark backgrounds or as a fill; goldInk is the readable version for text on light. */
+const C = { ink:"#1f3936", paper:"#fffaf4", card:"#ffffff", line:"#dfe8e6", deep:"#0a3e3b", teal:"#22423f", nile:"#4e7260", sage:"#8c9a78", seafoam:"#b9cdcc", gold:"#f7b691", goldInk:"#a4502a", goldSoft:"#fdeee3", pos:"#2f7a5c", warn:"#b7791f", neg:"#b3412b", muted:"#5c6f6c", chip:"#e8f0ef" };
+const HEAD = "Montserrat, system-ui, sans-serif";
+const BODY = "Lato, system-ui, sans-serif";
+const CAT_COLORS = ["#0a3e3b","#4e7260","#6f8060","#c06a3c","#4f7a78","#22423f","#b3412b","#a4502a","#5f7f4f","#3f6b67","#9a5f3a"];
+const ENTITY_COLORS = { Fraternity:"#22423f", Foundation:"#e0895a", Housing:"#8c9a78" };
 const ATTENDEE_TYPES = ["All","Students","Alumni","Guests","Individual","Foundation","Staff"];
 const ENTITIES = ["Fraternity","Foundation","Housing"];
 const APPROVAL = ["Draft","Submitted","Approved","Rejected"];
@@ -47,8 +56,8 @@ const APPROVAL_COLOR = { Draft:C.muted, Submitted:C.warn, Approved:C.pos, Reject
 const PAY_STATUS = ["Not started","Requested","Approved","Paid","Reimbursed"];
 const PAY_METHOD = ["—","ACH/Wire","Card","Check","Invoice","Reimbursement"];
 const SPONSOR_STAGES = ["Prospect","Contacted","Committed","Invoiced","Paid"];
-const STAGE_COLOR = { Prospect:"#9aa39a", Contacted:"#5b8c7b", Committed:C.gold, Invoiced:C.nile, Paid:C.pos };
-const BLOCK_KIND_COLOR = { event:C.nile, duty:C.gold, floating:"#7a9e57" };
+const STAGE_COLOR = { Prospect:"#9aa39a", Contacted:"#5b8c7b", Committed:C.goldInk, Invoiced:C.nile, Paid:C.pos };
+const BLOCK_KIND_COLOR = { event:C.nile, duty:C.goldInk, floating:"#6f8060" };
 
 /* ----------------------------- room & AV reference lists ----------------------------- */
 const ROOM_LIST = [
@@ -60,6 +69,7 @@ const ROOM_LIST = [
   "Garden 2",
   "Garden Foyer",
   "Gold Office",
+  "Golf courses (on property)",
   "History Library",
   "Hotel Lobby Bar",
   "Jenkins Suite",
@@ -1793,7 +1803,7 @@ const SEED_DOCS = [
   }
 ];
 const SEED_FAQ = [{"id": "f1", "q": "A guest needs the hotel wifi password", "a": "Network: JWTurnberry-Guest. Password is posted at every registration desk and on the room key sleeve. Staff wifi is separate \u2014 ask any Staff badge holder."}, {"id": "f2", "q": "Someone's locked out of their room", "a": "Direct them to the Front Desk in the main lobby with photo ID. Staff cannot issue room keys."}, {"id": "f3", "q": "A session room's AV isn't working", "a": "Majestic Ballroom \u2192 contact Pixel Point. Every other room \u2192 contact Pinnacle Live (Fiaz Hassan). Numbers are in the Directory tab."}, {"id": "f4", "q": "Where's Lost & Found", "a": "Staff Room (every day). Hand off any found item to whoever's at the Staff Room desk."}, {"id": "f5", "q": "A vendor or delivery shows up unannounced", "a": "Have them check in at the Staff Room \u2014 don't direct them straight to a ballroom. Confirm against the vendor directory first."}, {"id": "f6", "q": "Someone needs medical attention", "a": "For anything serious, call hotel security/front desk immediately (dial 0 from any house phone) and notify Diane Larson or Andrew Thomas. The Staff Room has a basic first aid kit."}];
-const SEED_MAP = { imageUrl:"/floorplan-seed.png", note:"JW Marriott Turnberry — Conference Center, Floors 1 & 2. Majestic Ballroom 1-8 are Floor 1, off the Majestic corridor. Palmetto 1-8 and Keys Boardroom are Floor 2." };
+const SEED_MAP = { imageUrl:"", note:"JW Marriott Turnberry — Conference Center, Floors 1 & 2. Majestic Ballroom 1-8 are Floor 1, off the Majestic corridor. Palmetto 1-8 and Keys Boardroom are Floor 2." };
 
 /* ----------------------------- budget seed data (from Budget Hub artifact) ----------------------------- */
 const SEED_EXPENSES = [{"category":"Staff & Volunteer Operations","item":"Staff Transportation","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":17.78,"estimated":8000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e1","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Lodging","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":66.67,"estimated":30000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e2","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Per Diem","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":15.56,"estimated":7000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e3","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Appreciation Gift","attendeeType":"All","entity":"Fraternity","description":"???","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e4","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Volunteer Room Blocks","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":8.89,"estimated":4000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e5","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff & Volunteer Clothing (Polos, Name Badges)","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":4.44,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e6","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Tipping (hotel staff, drivers)","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e7","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Volunteer Training Materials","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":0.22,"estimated":100,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e8","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Transportation (Ground)","attendeeType":"All","entity":"Fraternity","description":"Ubers to and from airport","quantity":450,"unitCost":2.22,"estimated":1000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e9","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Valet at Hotel","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":2.22,"estimated":1000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e10","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Preperation Costs","attendeeType":"All","entity":"Fraternity","description":"Covers site visit travel and expenses","quantity":450,"unitCost":4.44,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e11","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Compensation","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":13.33,"estimated":6000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e12","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Truck Driving/Logistics","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":4.44,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e13","grantTier":"Program %"},{"category":"Convention Technology & Digital Infrastructure","item":"Website and Attendee Hub","attendeeType":"All","entity":"Fraternity","description":"Event App or Microsite Development","quantity":450,"unitCost":75.56,"estimated":34000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e14","grantTier":"Program %"},{"category":"Convention Technology & Digital Infrastructure","item":"Badge Printing Technology and Registration","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":20,"estimated":9000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e15","grantTier":"Program %"},{"category":"Convention Technology & Digital Infrastructure","item":"Onsite Wi-Fi/Tech Rentals","attendeeType":"All","entity":"Fraternity","description":"Encore Fees and Wifi","quantity":450,"unitCost":33.33,"estimated":15000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e16","grantTier":"Program %"},{"category":"Convention Technology & Digital Infrastructure","item":"AV for Main Programming","attendeeType":"All","entity":"Fraternity","description":"Pixel Point","quantity":450,"unitCost":122.22,"estimated":55000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e17","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"Convention Gift Bag Items (Socks, Notebook, Pen, Pin, Stickers)","attendeeType":"All","entity":"Fraternity","description":"No Tshirt","quantity":450,"unitCost":35,"estimated":18900,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e18","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"Product Orders (Fez, Badge, etc)","attendeeType":"Individual","entity":"Fraternity","description":"","quantity":100,"unitCost":50,"estimated":5000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e19","grantTier":"Non-grantable"},{"category":"Attendee Experience & Gift Materials","item":"Lanyards, Nametags, Ribbons","attendeeType":"All","entity":"Fraternity","description":"2300 for 550","quantity":450,"unitCost":7,"estimated":3780,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e20","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"DSP Chapter Flags","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":2.22,"estimated":1000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e21","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"Main Area Decor","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":22.22,"estimated":10000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e22","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"Guest Gift Bags","attendeeType":"Guests","entity":"Fraternity","description":"","quantity":70,"unitCost":50,"estimated":3500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e23","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Pre Con Golf Tournament","attendeeType":"Individual","entity":"Fraternity","description":"","quantity":25,"unitCost":150,"estimated":3750,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e24","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Pilgrim’s Degree Supplies","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e25","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Brotherhood Circles","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e26","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Welcome Night Decor","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e27","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Singing Pilgrims Support (accompanist, supplies)","attendeeType":"All","entity":"Fraternity","description":"Sam Wayne Attendence","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e28","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Guest Experience Activities (Day 1/Day 2 Events)","attendeeType":"Guests","entity":"Fraternity","description":"","quantity":70,"unitCost":100,"estimated":7000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e29","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Professional MC, Thu–Sat (Fraternity 50%)","attendeeType":"All","entity":"Fraternity","description":"One voice Thu–Sat: fee, 3 nights, airfare ($3,900), split 50/50 with the Foundation. No keynote this year.","quantity":1,"unitCost":1950,"estimated":1950,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":false,"id":"e30","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Educational Sessions","attendeeType":"Students","entity":"Fraternity","description":"Off-site Explore (Fri) + Apply (Sat) partner fees and 305 Transportation coaches.","quantity":130,"unitCost":192.31,"estimated":25000,"actual":0,"grantable":true,"grantPct":100,"approval":"Draft","approver":"","scales":false,"id":"e31","grantTier":"Direct-Ed"},{"category":"Event Production & General Program Needs","item":"Pillar Street — Silent auction vendor (Qtego)","attendeeType":"Foundation","entity":"Foundation","description":"Qtego fee ~$4,620 + ~$1,500 staff travel; items donated only. Lever: Givebutter instead saves the full $6,120.","quantity":1,"unitCost":6120,"estimated":6120,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e33","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Saturday Alumni Experiences — fixed costs (wine + cigar)","attendeeType":"Foundation","entity":"Foundation","description":"Wine: Justin honorarium $1,500, screen + mic $800 (only if he presents), tablescape $500. Cigar: Miami Tobacco Traders quote $973.70 + ~$150 ashtrays. Per-guest costs sit on the Income add-ons.","quantity":1,"unitCost":3924,"estimated":3924,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e34","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Closing Dance Party (tentative) — DJ & lighting","attendeeType":"All","entity":"Fraternity","description":"Sat 9–11 PM, Majestic Foyer. Tentative.","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e35","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Banquet Decor","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":6.67,"estimated":3000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e36","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"History Library — archive display (in the Housing Experience room)","attendeeType":"All","entity":"Fraternity","description":"Museum/archive pieces for the combined Housing Experience + History Library room (Palmetto 11).","quantity":450,"unitCost":2.22,"estimated":1000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e37","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Michelle's Closet — Men's Wearhouse kits (fund cost)","attendeeType":"Students","entity":"Foundation","description":"135 kits @ $464.49 = $62,706, less $100 buy-ins paid at checkout. Base case 50 need-based (range $52.7K–$56.2K). Paid from the Foundation's Michelle's Closet fund; Courtney to confirm balance + billing.","quantity":1,"unitCost":54206,"estimated":54206,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e38","grantTier":"Non-grantable"},{"category":"Food & Beverage (F&B)","item":"Board Meeting Meals","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":55.56,"estimated":25000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e39","grantTier":"Program %"},{"category":"Food & Beverage (F&B)","item":"Welcome Night Reception","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":75,"estimated":40500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e40","grantTier":"Program %"},{"category":"Food & Beverage (F&B)","item":"Coffee & Snack Stations","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":12,"estimated":12000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e41","grantTier":"Program %"},{"category":"Food & Beverage (F&B)","item":"Guest Reception","attendeeType":"Guests","entity":"Fraternity","description":"","quantity":70,"unitCost":28.57,"estimated":2000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e42","grantTier":"Non-grantable"},{"category":"Food & Beverage (F&B)","item":"Alcove Society Reception & Lunch (Palmetto 7)","attendeeType":"Foundation","entity":"Foundation","description":"Friday 12:30–2:00, reception into seated lunch. $5,000 per Foundation budget v6; 2025's top-donor event ran $10,000, so watch this once it's a full lunch.","quantity":1,"unitCost":5000,"estimated":5000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e43","grantTier":"Non-grantable"},{"category":"Food & Beverage (F&B)","item":"Pillar Street Catering (Majestic Foyer food stations)","attendeeType":"Foundation","entity":"Foundation","description":"In-house food stations, Majestic Foyer (not off-site). $95/person per Foundation budget v6; Diane + Lana to confirm menu. Counts toward the hotel F&B minimum.","quantity":459,"unitCost":95,"estimated":43605,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e45","grantTier":"Non-grantable"},{"category":"Food & Beverage (F&B)","item":"Final Night Banquet","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":190,"estimated":86400,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e47","grantTier":"Program %"},{"category":"Ceremony, Awards & Recognition","item":"Pilgrim Certificates","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":0.44,"estimated":200,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e48","grantTier":"Program %"},{"category":"Ceremony, Awards & Recognition","item":"Carnations for Bond Eternal","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e49","grantTier":"Program %"},{"category":"Ceremony, Awards & Recognition","item":"Color Guard Honorarium & Parking","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":0.44,"estimated":200,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e50","grantTier":"Program %"},{"category":"Marketing, Media & Promotions","item":"Photographer & Videographer","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":8.89,"estimated":4000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e51","grantTier":"Program %"},{"category":"Marketing, Media & Promotions","item":"Headshots","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":11.11,"estimated":5000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e52","grantTier":"Program %"},{"category":"Governance & Board Meetings","item":"Board Meeting AV","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e53","grantTier":"Program %"},{"category":"Governance & Board Meetings","item":"Foundation Board Room Costs","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e54","grantTier":"Program %"},{"category":"Governance & Board Meetings","item":"Board Requests","attendeeType":"All","entity":"Fraternity","description":"Tom Archer's water","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e55","grantTier":"Program %"},{"category":"Governance & Board Meetings","item":"Housing Corp Meeting Expenses","attendeeType":"All","entity":"Housing","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":true,"id":"e56","grantTier":"Non-grantable"},{"category":"Governance & Board Meetings","item":"Board Meeting Products (Swag)","attendeeType":"All","entity":"Fraternity","description":"","quantity":40,"unitCost":50,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":false,"id":"e57","grantTier":"Program %"},{"category":"Foundation Stewardship & Advancement","item":"No. 1 Pillar Street — lounge furniture & décor","attendeeType":"Foundation","entity":"Foundation","description":"Hotel lounge furniture + rugs and plants, Majestic Foyer, Wed–Sat.","quantity":1,"unitCost":1500,"estimated":1500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e58","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Campaign Celebration","attendeeType":"All","entity":"Foundation","description":"","quantity":0,"unitCost":0,"estimated":0,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e59","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"No. 1 Pillar Street — Next Era wall, signage, coffee & water","attendeeType":"Foundation","entity":"Foundation","description":"One printed Next Era wall ($1,000); campaign progress on a screen; morning coffee + water ($1,500).","quantity":1,"unitCost":2500,"estimated":2500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e60","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Room Drops for Donors","attendeeType":"Foundation","entity":"Foundation","description":"???","quantity":0,"unitCost":0,"estimated":1000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e61","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Paddles + donor ribbons","attendeeType":"Foundation","entity":"Foundation","description":"","quantity":1,"unitCost":500,"estimated":500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e62","grantTier":"Non-grantable"},{"category":"Shipping, Supplies & Miscellaneous Logistics","item":"General Shipping & Storage","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":8.89,"estimated":4000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e63","grantTier":"Program %"},{"category":"Shipping, Supplies & Miscellaneous Logistics","item":"AV Equipment Rentals (if not attached to sessions)","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":4.44,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e64","grantTier":"Program %"},{"category":"Shipping, Supplies & Miscellaneous Logistics","item":"Miscellaneous","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":22.22,"estimated":10000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e65","grantTier":"Program %"},{"category":"Undergraduate Delegate Hotel & Meals","item":"Hotel","attendeeType":"Students","entity":"Fraternity","description":"","quantity":130,"unitCost":200,"estimated":26000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":false,"id":"e66","grantTier":"Program %"},{"category":"Undergraduate Delegate Hotel & Meals","item":"Meals","attendeeType":"Students","entity":"Fraternity","description":"","quantity":130,"unitCost":100,"estimated":13000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":false,"id":"e67","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Pillar Street — storefronts, passports & activities","attendeeType":"Foundation","entity":"Foundation","description":"4 pillar storefronts @ $750 ($3,000), passport cards + prizes ($1,000), storefront activities ($1,500). Per Foundation budget v6.","quantity":1,"unitCost":5500,"estimated":5500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e100","grantTier":"Non-grantable"},{"category":"Convention Technology & Digital Infrastructure","item":"AV — Foundation (Pinnacle foyer package, Friday half + evening operator)","attendeeType":"Foundation","entity":"Foundation","description":"From the Pinnacle Live quote; Courtney + tax counsel to confirm the allocation.","quantity":1,"unitCost":6381,"estimated":6381,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e101","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Professional MC, Thu–Sat (Foundation 50%)","attendeeType":"Foundation","entity":"Foundation","description":"Foundation half of the $3,900 MC.","quantity":1,"unitCost":1950,"estimated":1950,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e102","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Michelle's Closet — tailoring (Thursday)","attendeeType":"Students","entity":"Foundation","description":"~4 tailors × 8 hrs @ $100/hr, Thursday 10–6 only.","quantity":1,"unitCost":3200,"estimated":3200,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e103","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Foundation staff expense","attendeeType":"Foundation","entity":"Foundation","description":"","quantity":1,"unitCost":3000,"estimated":3000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e104","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Donor thank-yous — framed portraits (top 20)","attendeeType":"Foundation","entity":"Foundation","description":"","quantity":20,"unitCost":60,"estimated":1200,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e105","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Foundation budget v6 — other lines (signage, donor gifts, fees, contingency)","attendeeType":"Foundation","entity":"Foundation","description":"Brings Foundation spend (excluding Michelle's Closet, including Saturday per-guest costs) to the v6 base total of $99,671. Replace with itemized lines from Foundation_Convention_Budget_2027_v6.xlsx.","quantity":1,"unitCost":11109,"estimated":11109,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e106","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Housing Experience + History Library — room build (Palmetto 11)","attendeeType":"All","entity":"Housing","description":"Convention's $5K line for the combined room; NHC reimburses it from FY28, so it nets to $0. Full build target $10–12K is sponsor/in-kind funded (Liz, Mark Kittenbrink, CSL; Lauren). Lookbook furniture returns to HQ after convention.","quantity":1,"unitCost":5000,"estimated":5000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e107","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"UG Ed — Friday Explore program (Museum of Discovery & Science)","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e200"},{"category":"Event Production & General Program Needs","item":"UG Ed — Saturday service project supplies (HandsOn South Florida)","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e201"},{"category":"Event Production & General Program Needs","item":"UG Ed — Education facilitators + roundtable presenters","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e202"},{"category":"Event Production & General Program Needs","item":"UG Ed — Undergrad buses (305 Transportation)","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e203"},{"category":"Event Production & General Program Needs","item":"UG Ed — Palmetto breakout room rental (education sessions)","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e204"},{"category":"Convention Technology & Digital Infrastructure","item":"UG Ed — Pinnacle Live AV, education breakouts","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When Pinnacle splits out the education-breakout AV, enter it here and take the same amount out of “AV - Fraternity”.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e205"},{"category":"Staff & Volunteer Operations","item":"Staff Ed Time","attendeeType":"Students","entity":"Fraternity","description":"Requires daily time records. Leave at $0 until the records process exists, then tick “time-tracked”.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":true,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e206"},{"category":"Marketing, Media & Promotions","item":"Direct Mail – Alumni Registration Drive","attendeeType":"Alumni","entity":"Fraternity","description":"2 drops (~700 pcs each): Jan 19 launch + spring reminder. Pledgemine @ $1.04/unit, billed to Fraternity (not Foundation contract). Track w/ unique QR/promo code.","quantity":1,"unitCost":3000,"estimated":3000,"actual":0,"grantTier":"Non-grantable","grantable":false,"grantPct":0,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e207"}];
@@ -1811,7 +1821,7 @@ const KEYS = {
   sched:"dsp_hub_schedule_v3", people:"dsp_hub_people_v3", blocks:"dsp_hub_blocks_v3",
   vendors:"dsp_hub_vendors_v3", docs:"dsp_hub_docs_v3", faq:"dsp_hub_faq_v3", map:"dsp_hub_map_v3",
   exp:"dsp_hub_expenses_v3", inc:"dsp_hub_income_v3", tracker:"dsp_hub_tracker_v3",
-  bset:"dsp_hub_budgetsettings_v3", spon:"dsp_hub_sponsors_v3", audit:"dsp_hub_audit_v3", meta:"dsp_hub_meta_v3",
+  bset:"dsp_hub_budgetsettings_v3", spon:"dsp_hub_sponsors_v3", audit:"dsp_hub_audit_v3", meta:"dsp_hub_meta_v3", announce:"dsp_hub_announce_v3", cfunds:"dsp_hub_chapterfunds_v3",
 };
 
 const usd = (n)=> (n<0?"-":"")+"$"+Math.abs(Math.round(n||0)).toLocaleString();
@@ -1861,7 +1871,7 @@ function effEstimated(r,s){ const base=rowEstimated(r); if(!r.scales) return bas
    3. Foundation-paid lines (Pillar Street, Michelle's Closet) are funded by the Foundation directly — Non-grantable here.
    Staff-time lines count only when time-tracked. Legacy tier "UG-Shared" reads as "Program %". */
 const GRANT_TIERS = ["Direct-Ed","Program %","Non-grantable"];
-const TIER_COLOR = { "Direct-Ed":C.pos, "Program %":C.gold, "Non-grantable":C.muted };
+const TIER_COLOR = { "Direct-Ed":C.pos, "Program %":C.goldInk, "Non-grantable":C.muted };
 function grantTier(r){ const t=r.grantTier==="UG-Shared"?"Program %":r.grantTier; if(GRANT_TIERS.includes(t)) return t; if(!r.grantable) return "Non-grantable"; return (r.grantPct||0)>=100?"Direct-Ed":"Program %"; }
 function eduHrs(s){ const e=Number(s&&s.eduHours), f=Number(s&&s.fratHours); return (e>0&&f>=0)?{e,f}:null; }
 function ugRate(s){ const h=eduHrs(s); if(h) return h.e/(h.e+h.f); const v=s&&s.ugSharedRate; return (typeof v==="number"&&v>=0&&v<=1)?v:0.5; }
@@ -2007,17 +2017,26 @@ function CalendarExportMenu({getBlocks, filenameBase, label="Add to calendar", c
   </div>;
 }
 
-const EDITOR_NAME = "Andrew";
-
 /* ============================== ROOT ==================================== */
-function Hub({session}){
-  const [tab,setTab]=useState("schedule");
-  const [loaded,setLoaded]=useState(false);
-  const [mode,setMode]=useState("staff"); // staff | admin
-  const [showLogin,setShowLogin]=useState(false);
-  const admin = mode==="admin" && !!session;
+const ROLE_RANK = { staff:0, editor:1, admin:2 };
+const ROLE_LABEL = { staff:"Staff", editor:"Editor", admin:"Admin" };
+/* Which saved keys each role loads. Budget keys are admin-only (enforced again by Supabase RLS). */
+const STAFF_PARTS = ["sched","people","blocks","vendors","docs","faq","map","announce"];
+const EDITOR_PARTS = [...STAFF_PARTS,"audit"];
+const ADMIN_PARTS = [...EDITOR_PARTS,"exp","inc","tracker","bset","spon","cfunds"];
+const PART_LABEL = { sched:"Schedule", people:"Directory (people)", blocks:"Staff Plan", vendors:"Directory (vendors)", docs:"Directory (documents)", faq:"FAQ", map:"Map", announce:"Announcements", exp:"Budget", inc:"Income", tracker:"Expense Tracker", bset:"Budget settings", spon:"Sponsors", audit:"Activity log", cfunds:"Chapter Funds" };
+const SEED_ANNOUNCE = { items:[] };
 
-  useEffect(()=>{ if(mode==="admin" && !session) setMode("staff"); },[session,mode]);
+function Hub({session, me}){
+  const role = me.role || "staff";
+  const canEditRole = ROLE_RANK[role] >= 1;
+  const isAdminRole = role === "admin";
+  const EDITOR = me.name || me.email;
+  const [mode,setMode]=useState("view"); // view | edit — editors/admins start in view, like staff
+  const edit = canEditRole && mode==="edit";
+  const [tab,setTab]=useState("myday");
+  const [mapFocus,setMapFocus]=useState(null);
+  const [loaded,setLoaded]=useState(false);
 
   const [schedule,setSchedule]=useState(SEED_SCHEDULE);
   const [people,setPeople]=useState(SEED_PEOPLE);
@@ -2026,6 +2045,7 @@ function Hub({session}){
   const [docs,setDocs]=useState(SEED_DOCS);
   const [faq,setFaq]=useState(SEED_FAQ);
   const [map,setMap]=useState(SEED_MAP);
+  const [announce,setAnnounce]=useState(SEED_ANNOUNCE);
 
   const [expenses,setExpenses]=useState(SEED_EXPENSES);
   const [income,setIncome]=useState(SEED_INCOME);
@@ -2033,131 +2053,169 @@ function Hub({session}){
   const [budgetSettings,setBudgetSettings]=useState(SEED_BUDGET_SETTINGS);
   const [sponsors,setSponsors]=useState(SEED_SPONSORS);
   const [audit,setAudit]=useState([]);
+  const [funds,setFundsState]=useState({rows:[]});
 
   const [status,setStatus]=useState("idle");
+  const [conflict,setConflict]=useState(null);
+  const [loadError,setLoadError]=useState("");
   const saveTimers=useRef({});
-  const pendingSaves=useRef(0);
+  const inflight=useRef({});
+  const pending=useRef({});   // part -> true while a local change is waiting to save
+  const versions=useRef({});  // part -> version number last read/saved
   const auditRef=useRef([]); auditRef.current=audit;
+  const logGate=useRef({});
 
-  useEffect(()=>{ const l=document.createElement("link"); l.rel="stylesheet";
-    l.href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap";
-    document.head.appendChild(l); },[]);
+  const parts = isAdminRole ? ADMIN_PARTS : canEditRole ? EDITOR_PARTS : STAFF_PARTS;
+  const SETTERS = { sched:setSchedule, people:setPeople, blocks:setBlocks, vendors:setVendors, docs:setDocs, faq:setFaq, map:setMap, announce:setAnnounce,
+    exp:setExpenses, inc:setIncome, tracker:setTracker, bset:(v)=>setBudgetSettings({...SEED_BUDGET_SETTINGS,...v}), spon:setSponsors, audit:setAudit, cfunds:setFundsState };
+  const partOfKey = useMemo(()=>{ const m={}; Object.entries(KEYS).forEach(([p,k])=>{ m[k]=p; }); return m; },[]);
 
-  useEffect(()=>{ (async()=>{
-    const [sc,pe,bl,ve,dc,fq,mp,ex,inc,tr,bs,sp,au]=await Promise.all([
-      sget(KEYS.sched),sget(KEYS.people),sget(KEYS.blocks),sget(KEYS.vendors),sget(KEYS.docs),sget(KEYS.faq),sget(KEYS.map),
-      sget(KEYS.exp),sget(KEYS.inc),sget(KEYS.tracker),sget(KEYS.bset),sget(KEYS.spon),sget(KEYS.audit)
-    ]);
-    if(sc)setSchedule(sc); if(pe)setPeople(pe); if(bl)setBlocks(bl); if(ve)setVendors(ve); if(dc)setDocs(dc); if(fq)setFaq(fq); if(mp)setMap(mp);
-    if(ex)setExpenses(ex); if(inc)setIncome(inc); if(tr)setTracker(tr); if(bs)setBudgetSettings({...SEED_BUDGET_SETTINGS,...bs}); if(sp)setSponsors(sp); if(au)setAudit(au);
-    setLoaded(true);
-  })(); },[]);
+  const applyRows=useCallback((rows)=>{
+    Object.entries(rows).forEach(([key,row])=>{ const part=partOfKey[key]; if(!part || !SETTERS[part]) return;
+      if(pending.current[part]) return; // don't stomp on a change this person is still typing
+      versions.current[part]=row.version||0; if(row.value!==null && row.value!==undefined) SETTERS[part](row.value); });
+  },[partOfKey]);
 
-  /* Each data key (schedule, expenses, audit, etc.) gets its OWN debounce
-     timer. Previously every key shared one timer, so e.g. logging an audit
-     entry right after deleting a budget line would cancel the budget save
-     still in flight — the row vanished from the screen but was never
-     actually written to Supabase, so it reappeared on reload. */
-  const persist=useCallback((part,val)=>{ setStatus("saving"); pendingSaves.current+=1;
+  const reloadAll = useCallback(async()=>{
+    const { rows, error } = await kload(parts.map(p=>KEYS[p]));
+    if(error){ setLoadError("Couldn't reach the Hub's database. Showing the last version built into the app — check your connection and tap Sync."); return; }
+    setLoadError(""); applyRows(rows);
+  },[parts.join(","), applyRows]);
+
+  useEffect(()=>{ (async()=>{ await reloadAll(); setLoaded(true); })(); },[]);
+  /* Live updates while the Hub is open, plus a refresh whenever the phone/tab comes back into view. */
+  useEffect(()=>{ const off=subscribeKV(row=>{ const part=partOfKey[row.key]; if(!part||!parts.includes(part)) return;
+      if(pending.current[part]) return; if((row.version||0) <= (versions.current[part]??-1)) return; applyRows({[row.key]:row}); });
+    const onVis=()=>{ if(document.visibilityState==="visible") reloadAll(); };
+    document.addEventListener("visibilitychange",onVis); const t=setInterval(reloadAll, 5*60*1000);
+    return ()=>{ off(); document.removeEventListener("visibilitychange",onVis); clearInterval(t); };
+  },[reloadAll]);
+
+  /* Each data key gets its own debounce timer and its own save queue, and every save is
+     version-checked: if someone else saved that key first, nothing is overwritten — the
+     newer version is loaded and the person is told their change needs redoing. */
+  const persist=useCallback((part,val)=>{ setStatus("saving"); const token=Date.now()+Math.random(); pending.current[part]=token;
     if(saveTimers.current[part])clearTimeout(saveTimers.current[part]);
-    saveTimers.current[part]=setTimeout(async()=>{ await sset(KEYS[part],val);
-      pendingSaves.current=Math.max(0,pendingSaves.current-1);
-      if(pendingSaves.current===0){ setStatus("saved"); setTimeout(()=>setStatus("idle"),1200); }
-    },500);
-  },[]);
-  const log=useCallback((summary)=>{ const entry={id:uid("au"),ts:Date.now(),editor:EDITOR_NAME,summary};
-    const next=[entry,...auditRef.current].slice(0,500); setAudit(next); persist("audit",next); },[persist]);
+    saveTimers.current[part]=setTimeout(()=>{
+      inflight.current[part]=(inflight.current[part]||Promise.resolve()).then(async()=>{
+        const res=await ksave(KEYS[part], val, versions.current[part], EDITOR);
+        if(res.ok){ versions.current[part]=res.version; }
+        else if(res.conflict && res.row){ versions.current[part]=res.row.version||0; if(SETTERS[part]) SETTERS[part](res.row.value);
+          setConflict({part, by:res.row.updated_by||"someone else", at:res.row.updated_at}); }
+        else { setConflict({part, error:true}); }
+        if(pending.current[part]===token){ pending.current[part]=false; }
+        if(!Object.values(pending.current).some(Boolean)){ setStatus("saved"); setTimeout(()=>setStatus("idle"),1200); }
+      });
+    },600);
+  },[EDITOR]);
+
+  const log=useCallback((summary)=>{ if(!canEditRole) return; const entry={id:uid("au"),ts:Date.now(),editor:EDITOR,summary};
+    const next=[entry,...auditRef.current].slice(0,500); setAudit(next); persist("audit",next); },[persist,EDITOR,canEditRole]);
+  /* For typing-style edits (directory cards, FAQ, map notes): one log line per area every 10 minutes. */
+  const logOnce=useCallback((tag,summary)=>{ const now=Date.now(); if(now-(logGate.current[tag]||0)<10*60*1000) return; logGate.current[tag]=now; log(summary); },[log]);
 
   const upd = {
     schedule:(v,note)=>{ setSchedule(v); persist("sched",v); if(note)log(note); },
-    people:(v,note)=>{ setPeople(v); persist("people",v); if(note)log(note); },
+    people:(v,note)=>{ setPeople(v); persist("people",v); note?log(note):logOnce("people","Edited the Directory (people)"); },
     blocks:(v,note)=>{ setBlocks(v); persist("blocks",v); if(note)log(note); },
-    vendors:(v)=>{ setVendors(v); persist("vendors",v); },
-    docs:(v)=>{ setDocs(v); persist("docs",v); },
-    faq:(v)=>{ setFaq(v); persist("faq",v); },
-    map:(v)=>{ setMap(v); persist("map",v); },
+    vendors:(v)=>{ setVendors(v); persist("vendors",v); logOnce("vendors","Edited the Directory (vendors)"); },
+    docs:(v)=>{ setDocs(v); persist("docs",v); logOnce("docs","Edited the Directory (documents)"); },
+    faq:(v,note)=>{ setFaq(v); persist("faq",v); note?log(note):logOnce("faq","Edited the FAQ"); },
+    map:(v,note)=>{ setMap(v); persist("map",v); note?log(note):logOnce("map","Edited the Map"); },
+    announce:(v,note)=>{ setAnnounce(v); persist("announce",v); if(note)log(note); },
     expenses:(v,note)=>{ setExpenses(v); persist("exp",v); if(note)log(note); },
     income:(v,note)=>{ setIncome(v); persist("inc",v); if(note)log(note); },
     tracker:(v,note)=>{ setTracker(v); persist("tracker",v); if(note)log(note); },
     budgetSettings:(v,note)=>{ setBudgetSettings(v); persist("bset",v); if(note)log(note); },
     sponsors:(v,note)=>{ setSponsors(v); persist("spon",v); if(note)log(note); },
+    funds:(v,note)=>{ setFundsState(v); persist("cfunds",v); note?log(note):logOnce("cfunds","Edited Chapter Funds"); },
   };
 
-  const reloadAll = useCallback(async()=>{
-    const [sc,pe,bl,ve,dc,fq,mp,ex,inc,tr,bs,sp,au]=await Promise.all([
-      sget(KEYS.sched),sget(KEYS.people),sget(KEYS.blocks),sget(KEYS.vendors),sget(KEYS.docs),sget(KEYS.faq),sget(KEYS.map),
-      sget(KEYS.exp),sget(KEYS.inc),sget(KEYS.tracker),sget(KEYS.bset),sget(KEYS.spon),sget(KEYS.audit)
-    ]);
-    if(sc)setSchedule(sc); if(pe)setPeople(pe); if(bl)setBlocks(bl); if(ve)setVendors(ve); if(dc)setDocs(dc); if(fq)setFaq(fq); if(mp)setMap(mp);
-    if(ex)setExpenses(ex); if(inc)setIncome(inc); if(tr)setTracker(tr); if(bs)setBudgetSettings({...SEED_BUDGET_SETTINGS,...bs}); if(sp)setSponsors(sp); if(au)setAudit(au);
-  },[]);
-
-  useEffect(()=>{ if(!admin && tab==="budget") setTab("schedule"); },[admin, tab]);
-  useEffect(()=>{ if(session) reloadAll(); },[session]);
+  useEffect(()=>{ if(!(isAdminRole && edit) && (tab==="budget"||tab==="access")) setTab("myday"); },[edit, tab, isAdminRole]);
 
   if(!loaded) return <Splash/>;
 
+  /* Tentative events stay hidden from anyone who isn't in edit mode. */
+  const visibleSchedule = edit ? schedule : schedule.filter(e=>!e.tentative);
   const headcount = computeHeadcount(income);
   const budgetCtx = {...budgetSettings, totalAttendees:headcount.total, studentCount:headcount.students, _hc:headcount};
+  const goMap = (room)=>{ setMapFocus(room||null); setTab("map"); window.scrollTo({top:0,behavior:"smooth"}); };
 
-  const ADMIN_TABS = [
+  const TABS = [
+    {id:"myday",label:"My Day",icon:User},
     {id:"schedule",label:"Schedule",icon:CalendarClock},
-    {id:"staffplan",label:"Staff Plan",icon:Clock},
-    {id:"budget",label:"Budget",icon:Wallet},
-    {id:"directory",label:"Directory",icon:Users},
-    {id:"map",label:"Hotel Map",icon:MapIcon},
+    {id:"map",label:"Map",icon:MapIcon},
+    {id:"directory",label:"Contacts",icon:Users},
     {id:"faq",label:"FAQ",icon:HelpCircle},
+    {id:"staffplan",label:"Staff Plan",icon:Clock},
+    ...(isAdminRole && edit ? [{id:"budget",label:"Budget",icon:Wallet},{id:"access",label:"Access",icon:ShieldCheck}] : []),
   ];
-  const STAFF_TABS = ADMIN_TABS.filter(t=>t.id!=="budget");
-  const TABS = admin ? ADMIN_TABS : STAFF_TABS;
+  const activeAnn = (announce.items||[]).filter(a=>!a.archived);
 
   return (
-    <div style={{background:C.paper,color:C.ink,fontFamily:"Inter, system-ui, sans-serif",minHeight:"100vh"}}>
-      <header style={{background:C.deep}} className="px-5 pt-5 pb-3 text-white">
-        <div className="flex items-start justify-between flex-wrap gap-3">
-          <div>
-            <div style={{color:C.gold,letterSpacing:".2em"}} className="text-[10px] font-semibold">DELTA SIGMA PHI · NEXT ERA IN ACTION</div>
-            <h1 style={{fontFamily:"Fraunces, serif",fontWeight:600}} className="text-2xl mt-1">Convention Hub</h1>
-            <div className="text-[13px]" style={{color:"#bcd2cb"}}>66th National Convention · Aug 4–8, 2027 · JW Marriott Turnberry, Miami</div>
+    <div style={{background:C.paper,color:C.ink,fontFamily:BODY,minHeight:"100vh"}}>
+      <header style={{background:C.paper,borderBottom:`1px solid ${C.line}`}} className="px-4 sm:px-6 py-3">
+        <div className="max-w-[1200px] mx-auto flex items-center justify-between gap-3 flex-wrap">
+          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+            <img src="/brand/convention-florida-2027.png" alt="Delta Sigma Phi Convention — Florida 2027" className="h-14 sm:h-[76px] w-auto flex-shrink-0"/>
+            <div className="min-w-0">
+              <div style={{color:C.goldInk,letterSpacing:".16em",fontFamily:HEAD}} className="text-[9px] sm:text-[10px] font-bold">66TH NATIONAL CONVENTION · NEXT ERA IN ACTION</div>
+              <h1 style={{fontFamily:HEAD,fontWeight:800,color:C.teal,letterSpacing:"-.01em"}} className="text-xl sm:text-2xl leading-tight">Convention Hub</h1>
+              <div className="text-[12px] sm:text-[13px]" style={{color:C.muted}}>Aug 4–8, 2027 · JW Marriott Turnberry, Miami</div>
+            </div>
           </div>
           <div className="flex items-center gap-2 flex-wrap justify-end">
-            {admin && <SaveDot status={status}/>}
-            {admin && <button onClick={reloadAll} title="Sync" className="px-2.5 py-1.5 rounded-md text-xs font-semibold" style={{background:"#0a2f29",color:"#cfe0da",border:"1px solid #1b4a42"}}><RefreshCw size={13}/></button>}
-            <div className="flex items-center rounded-md overflow-hidden" style={{border:"1px solid #1b4a42"}}>
-              <button onClick={()=>setMode("staff")} className="px-3 py-1.5 text-xs font-semibold" style={{background:mode==="staff"?C.gold:"#0a2f29",color:mode==="staff"?C.deep:"#cfe0da"}}>Staff view</button>
-              <button onClick={()=>session?setMode("admin"):setShowLogin(true)} className="px-3 py-1.5 text-xs font-semibold" style={{background:mode==="admin"?C.gold:"#0a2f29",color:mode==="admin"?C.deep:"#cfe0da"}}>Admin</button>
-            </div>
+            {canEditRole && <SaveDot status={status}/>}
+            <button onClick={reloadAll} title="Get the latest" className="px-2.5 py-1.5 rounded-md text-xs font-semibold" style={{background:C.chip,color:C.teal}}><RefreshCw size={13}/></button>
+            {canEditRole && <div className="flex items-center rounded-md overflow-hidden" style={{border:`1px solid ${C.line}`}}>
+              <button onClick={()=>setMode("view")} className="px-3 py-1.5 text-xs font-semibold" style={{background:mode==="view"?C.deep:"#fff",color:mode==="view"?"#fff":C.teal}}>Viewing</button>
+              <button onClick={()=>setMode("edit")} className="px-3 py-1.5 text-xs font-semibold flex items-center gap-1" style={{background:mode==="edit"?C.deep:"#fff",color:mode==="edit"?"#fff":C.teal}}><Pencil size={11}/>Editing</button>
+            </div>}
           </div>
         </div>
       </header>
-      <nav className="px-5 flex gap-1 overflow-x-auto" style={{background:C.deep}}>
-        {TABS.map(t=>{ const A=t.icon; const on=tab===t.id;
-          return <button key={t.id} onClick={()=>setTab(t.id)} className="flex items-center gap-2 px-4 py-3 text-sm font-semibold whitespace-nowrap" style={{color:on?C.gold:"#cfe0da",borderBottom:`3px solid ${on?C.gold:"transparent"}`}}><A size={16}/>{t.label}</button>; })}
+      <nav className="sticky top-0 z-40" style={{background:C.deep,boxShadow:"0 2px 8px #0a3e3b33"}}>
+        <div className="max-w-[1200px] mx-auto px-2 sm:px-4 flex gap-0.5 overflow-x-auto">
+          {TABS.map(t=>{ const A=t.icon; const on=tab===t.id;
+            return <button key={t.id} onClick={()=>{ setTab(t.id); if(t.id!=="map") setMapFocus(null); }} className="flex items-center gap-2 px-3 sm:px-4 py-3 text-sm font-semibold whitespace-nowrap" style={{fontFamily:HEAD,color:on?"#fff":"#b9cdcc",borderBottom:`3px solid ${on?C.gold:"transparent"}`}}><A size={16}/>{t.label}</button>; })}
+        </div>
       </nav>
-      <main className="max-w-[1200px] mx-auto px-5 py-7">
-        {tab==="schedule" && <Schedule schedule={schedule} setSchedule={upd.schedule} people={people} blocks={blocks} setBlocks={upd.blocks} admin={admin}/>}
-        {tab==="staffplan" && <StaffPlan people={people} blocks={blocks} setBlocks={upd.blocks} schedule={schedule} admin={admin}/>}
-        {tab==="budget" && admin && <BudgetSection expenses={expenses} setExpenses={upd.expenses} income={income} setIncome={upd.income} settings={budgetCtx} setSettings={upd.budgetSettings} sponsors={sponsors} setSponsors={upd.sponsors} audit={audit} tracker={tracker} setTracker={upd.tracker} editor={EDITOR_NAME} headcount={headcount}/>}
-        {tab==="directory" && <Directory people={people} setPeople={upd.people} vendors={vendors} setVendors={upd.vendors} docs={docs} setDocs={upd.docs} admin={admin}/>}
-        {tab==="map" && <HotelMap map={map} setMap={upd.map} admin={admin}/>}
-        {tab==="faq" && <Faq faq={faq} setFaq={upd.faq} admin={admin}/>}
+      {edit && <div className="text-center text-xs font-semibold py-1.5" style={{background:C.goldSoft,color:C.goldInk}}>Editing — changes save for everyone. Tentative events are shown to you but hidden from staff.</div>}
+      <main className="max-w-[1200px] mx-auto px-4 sm:px-5 py-6 sm:py-7">
+        {loadError && <div className="mb-4 text-sm px-4 py-3 rounded-lg flex items-center gap-2" style={{background:"#fdf0ea",color:C.neg}}><AlertTriangle size={16}/>{loadError}</div>}
+        <Announcements announce={announce} setAnnounce={upd.announce} edit={edit} editor={EDITOR} active={activeAnn}/>
+        {tab==="myday" && <MyDay me={me} people={people} blocks={blocks} schedule={visibleSchedule} vendors={vendors} goMap={goMap} go={setTab} edit={edit}/>}
+        {tab==="schedule" && <Schedule schedule={edit?schedule:visibleSchedule} setSchedule={upd.schedule} people={people} blocks={blocks} setBlocks={upd.blocks} admin={edit} canPatch={isAdminRole} goMap={goMap}/>}
+        {tab==="staffplan" && <StaffPlan people={people} blocks={blocks} setBlocks={upd.blocks} schedule={visibleSchedule} admin={edit} defaultPerson={matchPerson(people,me)}/>}
+        {tab==="budget" && isAdminRole && edit && <BudgetSection expenses={expenses} setExpenses={upd.expenses} income={income} setIncome={upd.income} settings={budgetCtx} setSettings={upd.budgetSettings} sponsors={sponsors} setSponsors={upd.sponsors} audit={audit} tracker={tracker} setTracker={upd.tracker} editor={EDITOR} headcount={headcount} funds={funds} setFunds={upd.funds}/>}
+        {tab==="access" && isAdminRole && edit && <AccessAdmin me={me} people={people} audit={audit}/>}
+        {tab==="directory" && <Directory people={people} setPeople={upd.people} vendors={vendors} setVendors={upd.vendors} docs={docs} setDocs={upd.docs} admin={edit}/>}
+        {tab==="map" && <HotelMap map={map} setMap={upd.map} admin={edit} schedule={visibleSchedule} focus={mapFocus} setFocus={setMapFocus}/>}
+        {tab==="faq" && <Faq faq={faq} setFaq={upd.faq} admin={edit}/>}
       </main>
-      <footer className="text-center text-xs py-6" style={{color:C.muted}}>
-        Delta Sigma Phi · 66th National Convention — Miami 2027 · Internal planning workspace · {admin?"Admin mode — edits save for everyone":"Staff view — no login required"}
-        {admin && <div className="mt-2"><button onClick={()=>{signOut();setMode("staff");}} className="underline" style={{color:C.muted}}>Sign out of Admin</button></div>}
+      <footer className="text-center text-xs py-6 px-4" style={{color:C.muted}}>
+        Delta Sigma Phi · 66th National Convention — Miami 2027 · Internal staff workspace
+        <div className="mt-2">Signed in as <b>{EDITOR}</b> ({ROLE_LABEL[role]}) · <button onClick={()=>signOut()} className="underline" style={{color:C.muted}}>Sign out</button></div>
       </footer>
-      {showLogin && <AdminLoginModal onClose={()=>setShowLogin(false)} onSuccess={()=>{setShowLogin(false); setMode("admin");}}/>}
+      {conflict && <div className="fixed left-1/2 -translate-x-1/2 bottom-4 z-50 w-[min(560px,calc(100%-24px))] rounded-xl px-4 py-3 shadow-lg flex items-start gap-3" style={{background:C.deep,color:"#fff"}}>
+        <AlertTriangle size={18} style={{color:C.gold,flexShrink:0,marginTop:2}}/>
+        <div className="text-sm flex-1">{conflict.error
+          ? <>Your last change to <b>{PART_LABEL[conflict.part]}</b> didn't save. Check your connection, tap Sync, and make the change again.</>
+          : <>Your last change to <b>{PART_LABEL[conflict.part]}</b> wasn't saved — <b>{conflict.by}</b> saved a newer version{conflict.at?` at ${tstr(new Date(conflict.at).getTime())}`:""}. Their version is on screen now; please make your change again.</>}</div>
+        <button onClick={()=>setConflict(null)}><X size={16}/></button>
+      </div>}
     </div>
   );
 }
-function Splash(){ return <div style={{background:C.deep,minHeight:"100vh"}} className="flex items-center justify-center text-white"><div className="flex items-center gap-3"><Loader2 className="animate-spin" size={22}/><span style={{fontFamily:"Fraunces, serif"}} className="text-lg">Loading the Convention Hub…</span></div></div>; }
-function SaveDot({status}){ if(status==="saving") return <span className="flex items-center gap-1.5 text-xs" style={{color:"#bcd2cb"}}><Loader2 size={13} className="animate-spin"/>Saving…</span>;
-  if(status==="saved") return <span className="flex items-center gap-1.5 text-xs" style={{color:C.gold}}><Check size={13}/>Saved</span>;
-  return <span className="text-xs" style={{color:"#7fa49a"}}>Auto-save</span>; }
+function matchPerson(people, me){ const n=String(me?.name||"").trim().toLowerCase(); const hit=people.find(p=>p.name.trim().toLowerCase()===n); return hit?hit.name:""; }
+function Splash({text="Loading the Convention Hub…"}){ return <div style={{background:C.paper,minHeight:"100vh"}} className="flex flex-col items-center justify-center gap-5 px-6"><img src="/brand/convention-florida-2027.png" alt="Delta Sigma Phi Convention — Florida 2027" style={{height:150,width:"auto"}}/><div className="flex items-center gap-3" style={{color:C.muted}}><Loader2 className="animate-spin" size={18}/><span style={{fontFamily:HEAD,fontWeight:600}} className="text-sm tracking-wide">{text}</span></div></div>; }
+function SaveDot({status}){ if(status==="saving") return <span className="flex items-center gap-1.5 text-xs" style={{color:C.muted}}><Loader2 size={13} className="animate-spin"/>Saving…</span>;
+  if(status==="saved") return <span className="flex items-center gap-1.5 text-xs" style={{color:C.pos}}><Check size={13}/>Saved</span>;
+  return <span className="text-xs" style={{color:C.muted}}>Auto-save</span>; }
 
 /* ============================== shared bits ==================================== */
 function Card({children,pad=true,style}){ return <div style={{background:C.card,border:`1px solid ${C.line}`,borderRadius:14,...style}} className={pad?"p-5":""}>{children}</div>; }
-function SectionTitle({children,sub,right}){ return <div className="mb-5 flex items-start justify-between flex-wrap gap-3"><div><h2 style={{fontFamily:"Fraunces, serif",fontWeight:600}} className="text-xl">{children}</h2>{sub&&<p className="text-sm mt-0.5" style={{color:C.muted}}>{sub}</p>}</div>{right}</div>; }
+function SectionTitle({children,sub,right}){ return <div className="mb-5 flex items-start justify-between flex-wrap gap-3"><div><h2 style={{fontFamily:"Montserrat, sans-serif",fontWeight:600}} className="text-xl">{children}</h2>{sub&&<p className="text-sm mt-0.5" style={{color:C.muted}}>{sub}</p>}</div>{right}</div>; }
 function Pill({text,color}){ return <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full whitespace-nowrap" style={{background:color+"22",color}}>{text}</span>; }
 function Avatar({name,size=30}){ return <div style={{width:size,height:size,borderRadius:size/2,background:C.deep,color:C.gold}} className="flex items-center justify-center text-[11px] font-semibold flex-shrink-0">{initials(name)}</div>; }
 function TxtCell({value,onChange,w=140,placeholder}){ return <input value={value||""} placeholder={placeholder} onChange={e=>onChange(e.target.value)} className="px-2 py-1 text-sm outline-none rounded-md" style={{border:`1px solid ${C.line}`,background:"#fff",width:w}}/>; }
@@ -2165,11 +2223,11 @@ function NumCell({value,onChange,prefix,w=90,step="1"}){ return <div className="
 function Select({value,onChange,options,w=120,color}){ return <select value={value} onChange={e=>onChange(e.target.value)} className="px-2 py-1 text-sm outline-none rounded-md font-medium" style={{border:`1px solid ${C.line}`,background:"#fff",width:w,color:color||C.ink}}>{options.map(o=><option key={o} value={o}>{o}</option>)}</select>; }
 function Stat({label,value,tone,accent,sub}){ return <div style={{background:accent?tone:C.card,border:`1px solid ${accent?tone:C.line}`,borderRadius:14}} className="p-4">
   <div className="text-[11px] font-semibold uppercase tracking-wide" style={{color:accent?"#ffffffcc":C.muted}}>{label}</div>
-  <div style={{fontFamily:"Fraunces,serif",fontWeight:700,color:accent?"#fff":tone}} className="text-[26px] leading-tight mt-1">{value}</div>
+  <div style={{fontFamily:"Montserrat,sans-serif",fontWeight:700,color:accent?"#fff":tone}} className="text-[26px] leading-tight mt-1">{value}</div>
   {sub&&<div className="text-xs mt-0.5" style={{color:accent?"#ffffffcc":C.muted}}>{sub}</div>}</div>; }
 function Field({label,children}){ return <div><div className="text-[11px] font-semibold uppercase tracking-wide mb-1" style={{color:C.muted}}>{label}</div>{children}</div>; }
-function Kpi({label,value,sub,tone,accent}){ return <div style={{background:accent?tone:C.card,border:`1px solid ${accent?tone:C.line}`,borderRadius:14}} className="p-4"><div className="text-[11px] font-semibold uppercase tracking-wide" style={{color:accent?"#ffffffcc":C.muted}}>{label}</div><div style={{fontFamily:"Fraunces,serif",fontWeight:700,color:accent?"#fff":tone}} className="text-[26px] leading-tight mt-1">{value}</div>{sub&&<div className="text-xs mt-0.5" style={{color:accent?"#ffffffcc":C.muted}}>{sub}</div>}</div>; }
-function ReadField({label,value,sub}){ return <div><div className="text-[11px] font-semibold uppercase tracking-wide mb-1" style={{color:C.muted}}>{label}</div><div style={{fontFamily:"Fraunces,serif",fontWeight:700,color:C.deep}} className="text-lg leading-none">{value}</div>{sub&&<div className="text-[10px] mt-0.5" style={{color:C.muted}}>{sub}</div>}</div>; }
+function Kpi({label,value,sub,tone,accent}){ return <div style={{background:accent?tone:C.card,border:`1px solid ${accent?tone:C.line}`,borderRadius:14}} className="p-4"><div className="text-[11px] font-semibold uppercase tracking-wide" style={{color:accent?"#ffffffcc":C.muted}}>{label}</div><div style={{fontFamily:"Montserrat,sans-serif",fontWeight:700,color:accent?"#fff":tone}} className="text-[26px] leading-tight mt-1">{value}</div>{sub&&<div className="text-xs mt-0.5" style={{color:accent?"#ffffffcc":C.muted}}>{sub}</div>}</div>; }
+function ReadField({label,value,sub}){ return <div><div className="text-[11px] font-semibold uppercase tracking-wide mb-1" style={{color:C.muted}}>{label}</div><div style={{fontFamily:"Montserrat,sans-serif",fontWeight:700,color:C.deep}} className="text-lg leading-none">{value}</div>{sub&&<div className="text-[10px] mt-0.5" style={{color:C.muted}}>{sub}</div>}</div>; }
 
 /* ============================== multi-select control (rooms / AV items) ============================== */
 function MultiSelect({values, onChange, options, placeholder, w=260}){
@@ -2211,7 +2269,7 @@ function SchedulePatchBanner({schedule,setSchedule,blocks,setBlocks}){
   return <Card style={{borderColor:C.gold,background:C.goldSoft}}>
     <div className="flex items-start justify-between gap-3 flex-wrap">
       <div>
-        <h3 className="font-semibold" style={{fontFamily:"Fraunces,serif"}}>{PATCH_LABEL}: {preview.pending} change{preview.pending===1?"":"s"} ready</h3>
+        <h3 className="font-semibold" style={{fontFamily:"Montserrat,sans-serif"}}>{PATCH_LABEL}: {preview.pending} change{preview.pending===1?"":"s"} ready</h3>
         <p className="text-xs mt-0.5" style={{color:C.muted}}>Preview of the edits against the live schedule. Nothing is saved until you apply. "Not found" means no matching event exists, so that edit is skipped.</p>
       </div>
       <div className="flex gap-2">
@@ -2227,7 +2285,7 @@ function SchedulePatchBanner({schedule,setSchedule,blocks,setBlocks}){
   </Card>;
 }
 
-function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin}){
+function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin,canPatch,goMap}){
   const [filterMode,setFilterMode]=useState("event");
   const [person,setPerson]=useState("");
   const [dayFilter,setDayFilter]=useState("All days");
@@ -2266,7 +2324,7 @@ function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin}){
   return <div className="space-y-5">
     <SectionTitle sub="One schedule — room, AV company &amp; items, and who's responsible all live on each event." right={admin && <button onClick={()=>setAdding(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}><Plus size={15}/>Add event</button>}>Schedule</SectionTitle>
 
-    {admin && <SchedulePatchBanner schedule={schedule} setSchedule={setSchedule} blocks={blocks} setBlocks={setBlocks}/>}
+    {admin && canPatch && <SchedulePatchBanner schedule={schedule} setSchedule={setSchedule} blocks={blocks} setBlocks={setBlocks}/>}
 
     <Card>
       <div className="flex flex-wrap items-center gap-3">
@@ -2289,13 +2347,13 @@ function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin}){
 
     {ongoingEvents.length>0 && <div>
       <h3 className="text-sm font-bold uppercase tracking-wide mb-2 flex items-center gap-2" style={{color:C.nile}}>Available all convention <span className="text-[10px] font-medium normal-case" style={{color:C.muted}}>— no need to add these per day</span></h3>
-      <div className="space-y-2">{ongoingEvents.map(ev=><EventRow key={ev.id} ev={ev} admin={admin} onEdit={()=>setEditing(ev)} onDelete={()=>del(ev)}/>)}</div>
+      <div className="space-y-2">{ongoingEvents.map(ev=><EventRow key={ev.id} ev={ev} admin={admin} goMap={goMap} onEdit={()=>setEditing(ev)} onDelete={()=>del(ev)}/>)}</div>
     </div>}
 
     {view==="list" && Object.entries(grouped).map(([date,evs])=>
       <div key={date}>
         <h3 className="text-sm font-bold uppercase tracking-wide mb-2" style={{color:C.nile}}>{fmtDate(date)}</h3>
-        <div className="space-y-2">{evs.map(ev=><EventRow key={ev.id} ev={ev} admin={admin} onEdit={()=>setEditing(ev)} onDelete={()=>del(ev)}/>)}</div>
+        <div className="space-y-2">{evs.map(ev=><EventRow key={ev.id} ev={ev} admin={admin} goMap={goMap} onEdit={()=>setEditing(ev)} onDelete={()=>del(ev)}/>)}</div>
       </div>
     )}
     {view==="timeline" && Object.entries(grouped).map(([date,evs])=>
@@ -2307,17 +2365,19 @@ function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin}){
     {(editing||adding) && <EventModal ev={editing} people={people} dates={dates} onClose={()=>{setEditing(null);setAdding(false);}} onSave={save}/>}
   </div>;
 }
-function EventRow({ev,admin,onEdit,onDelete}){
+function EventRow({ev,admin,onEdit,onDelete,goMap}){
   return <Card>
     <div className="flex items-start justify-between gap-3 flex-wrap">
       <div className="flex-1 min-w-[240px]">
         <div className="flex items-center gap-2 flex-wrap">
-          <span className="font-semibold text-sm" style={{fontFamily:"Fraunces,serif"}}>{ev.name}</span>
+          <span className="font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>{ev.name}</span>
+          {ev.audience && <Pill text={ev.audience} color={/staff only|private|invitation|sign-up/i.test(ev.audience)?C.muted:C.nile}/>}
+          {ev.tentative && <Pill text="Tentative — hidden from staff" color={C.goldInk}/>}
         </div>
         {ev.description && <p className="text-sm mt-1" style={{color:C.ink}}>{ev.description}</p>}
         <div className="flex items-center gap-3 text-xs mt-1 flex-wrap" style={{color:C.muted}}>
           <span className="flex items-center gap-1"><CalendarClock size={12}/>{ev.ongoing?ongoingRangeLabel(ev):ev.allDay?"All day":fmtRange(ev.start,ev.end)}</span>
-          {(ev.rooms||[]).map(r=><span key={r} className="flex items-center gap-1"><MapPin size={12}/>{r}</span>)}
+          {(ev.rooms||[]).map(r=> goMap && roomZones(r).length ? <button key={r} onClick={()=>goMap(r)} className="flex items-center gap-1 underline decoration-dotted underline-offset-2" style={{color:C.nile}}><MapPin size={12}/>{r}</button> : <span key={r} className="flex items-center gap-1"><MapPin size={12}/>{r}</span>)}
         </div>
         {(ev.avCompany || (ev.avItems||[]).length>0) && <div className="text-xs mt-1.5 grid gap-0.5" style={{color:C.muted}}>
           {ev.avCompany && <div><b style={{color:C.ink}}>AV company:</b> {ev.avCompany}</div>}
@@ -2342,7 +2402,7 @@ function EventModal({ev,people,dates,onClose,onSave}){
   return <div className="fixed inset-0 flex items-center justify-center px-4 py-8" style={{background:"#00000066",zIndex:50}}>
     <div style={{maxHeight:"90vh",overflowY:"auto"}} className="w-full">
     <Card style={{maxWidth:560,width:"100%",margin:"0 auto"}}>
-      <div className="flex items-center justify-between mb-4"><h3 className="font-semibold" style={{fontFamily:"Fraunces,serif"}}>{ev?"Edit event":"Add event"}</h3><button onClick={onClose}><X size={18} style={{color:C.muted}}/></button></div>
+      <div className="flex items-center justify-between mb-4"><h3 className="font-semibold" style={{fontFamily:"Montserrat,sans-serif"}}>{ev?"Edit event":"Add event"}</h3><button onClick={onClose}><X size={18} style={{color:C.muted}}/></button></div>
       {!f.ongoing && <div className="grid grid-cols-2 gap-3 mb-3">
         <Field label="Date"><input type="date" value={f.date||""} onChange={e=>setF({...f,date:e.target.value})} className="w-full px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
         <div/>
@@ -2351,7 +2411,9 @@ function EventModal({ev,people,dates,onClose,onSave}){
       </div>}
       <label className="flex items-center gap-2 text-sm mb-2"><input type="checkbox" checked={f.ongoing} onChange={e=>setF({...f,ongoing:e.target.checked,allDay:e.target.checked?true:f.allDay,date:e.target.checked?"":f.date,ongoingDates:e.target.checked?(f.ongoingDates&&f.ongoingDates.length?f.ongoingDates:dates):f.ongoingDates})} style={{accentColor:C.deep}}/>Runs the whole convention — not tied to one day (e.g. Housing Experience, Business Operations)</label>
       {f.ongoing && <div className="mb-3"><Field label="Which days does this run?"><MultiSelect values={f.ongoingDates||[]} onChange={v=>setF({...f,ongoingDates:v})} options={dates} w="100%" placeholder="Select day(s)…"/></Field></div>}
+      <label className="flex items-start gap-2 text-sm mb-3 px-3 py-2 rounded-md" style={{background:C.goldSoft}}><input type="checkbox" checked={!!f.tentative} onChange={e=>setF({...f,tentative:e.target.checked})} style={{accentColor:C.goldInk,marginTop:3}}/><span><b>Tentative / internal</b> — hide this from staff until it's confirmed (pending decisions, private meetings)</span></label>
       {!f.ongoing && <label className="flex items-center gap-2 text-sm mb-3"><input type="checkbox" checked={f.allDay} onChange={e=>setF({...f,allDay:e.target.checked})} style={{accentColor:C.deep}}/>All day</label>}
+      <Field label="Who it's for (shows as a label)"><input value={f.audience||""} onChange={e=>setF({...f,audience:e.target.value})} placeholder="Leave blank for all attendees, or e.g. Staff only, Private, Invitation only, Guests; $100" list="audiencelist" className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/><datalist id="audiencelist">{["Staff only","Private","Invitation only","Participants only","Initiated members","Guests","Undergraduates","Committee members","Paid add-on","By sign-up; not listed publicly"].map(a=><option key={a} value={a}/>)}</datalist></Field>
       <Field label="Event name"><input value={f.name} onChange={e=>setF({...f,name:e.target.value})} className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
       <Field label="Description"><textarea value={f.description||""} onChange={e=>setF({...f,description:e.target.value})} rows={3} placeholder="What it is, who it's for, anything staff should know" className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
       <div className="grid grid-cols-2 gap-3 mb-3">
@@ -2385,13 +2447,13 @@ function ScheduleTimeline({date,evs,admin,onEdit}){
         {sorted.map(ev=>{ const col=catColor(ev.category);
           return <div key={ev.id} className="flex items-stretch gap-3 px-3 py-2.5" style={{borderColor:C.line}}>
             <div className="flex-shrink-0 text-right pt-0.5" style={{width:104}}>
-              <div className="text-sm font-semibold" style={{color:C.ink,fontFamily:"Fraunces,serif"}}>{ev.allDay?"All day":fmtTime(ev.start)}</div>
+              <div className="text-sm font-semibold" style={{color:C.ink,fontFamily:"Montserrat,sans-serif"}}>{ev.allDay?"All day":fmtTime(ev.start)}</div>
               {!ev.allDay && ev.end && <div className="text-[11px]" style={{color:C.muted}}>to {fmtTime(ev.end)}</div>}
             </div>
             <div className="w-1 rounded-full flex-shrink-0" style={{background:col}}/>
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-semibold text-sm" style={{fontFamily:"Fraunces,serif"}}>{ev.name}</span>
+                <span className="font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>{ev.name}</span>
                 {admin && <button onClick={()=>onEdit(ev)} className="text-[11px] font-semibold flex items-center gap-1" style={{color:C.nile}}><Pencil size={11}/>Edit</button>}
               </div>
               <div className="flex items-center gap-3 text-xs mt-0.5 flex-wrap" style={{color:C.muted}}>
@@ -2449,8 +2511,8 @@ function ScheduleCalendar({date,evs,admin,onEdit}){
     </Card>
   </div>;
 }
-function StaffPlan({people,blocks,setBlocks,schedule,admin}){
-  const [person,setPerson]=useState(people[0]?.name||"");
+function StaffPlan({people,blocks,setBlocks,schedule,admin,defaultPerson}){
+  const [person,setPerson]=useState(()=>{ let saved=""; try{ saved=localStorage.getItem("hub_myname")||""; }catch(e){} return defaultPerson||(people.some(p=>p.name===saved)?saved:"")||people[0]?.name||""; });
   const [editing,setEditing]=useState(null);
   const [adding,setAdding]=useState(false);
   const [importMsg,setImportMsg]=useState(null);
@@ -2487,7 +2549,7 @@ function StaffPlan({people,blocks,setBlocks,schedule,admin}){
         </div>}
       </div>
       {admin && <p className="text-[11px] mt-2" style={{color:C.muted}}>Template columns: <b>person, date, start, end, room, kind, label</b>. Use 24h or “2:00 PM” times; separate multiple rooms with “;”. <b>kind</b> is event, duty, or floating. Rows without a person and date are skipped.</p>}
-      {importMsg && <div className="mt-2 text-xs font-semibold px-3 py-2 rounded-md flex items-center justify-between gap-3" style={{background:importMsg.type==="ok"?"#eaf5ef":"#fdf0ea",color:importMsg.type==="ok"?C.pos:C.neg}}><span>{importMsg.text}</span><button onClick={()=>setImportMsg(null)}><X size={14}/></button></div>}
+      {importMsg && <div className="mt-2 text-xs font-semibold px-3 py-2 rounded-md flex items-center justify-between gap-3" style={{background:importMsg.type==="ok"?"#e8f1ef":"#fdf0ea",color:importMsg.type==="ok"?C.pos:C.neg}}><span>{importMsg.text}</span><button onClick={()=>setImportMsg(null)}><X size={14}/></button></div>}
     </Card>
     {Object.keys(grouped).length===0 && <Card><p className="text-sm" style={{color:C.muted}}>No plan built for {person} yet.{admin? " Add a block, or bulk-upload a CSV to build several at once.":""}</p></Card>}
     {Object.entries(grouped).map(([date,bs])=>
@@ -2526,7 +2588,7 @@ function BlockModal({b,person,schedule,onClose,onSave}){
   return <div className="fixed inset-0 flex items-center justify-center px-4 py-8" style={{background:"#00000066",zIndex:50}}>
     <div style={{maxHeight:"90vh",overflowY:"auto"}} className="w-full">
     <Card style={{maxWidth:480,width:"100%",margin:"0 auto"}}>
-      <div className="flex items-center justify-between mb-4"><h3 className="font-semibold" style={{fontFamily:"Fraunces,serif"}}>{b?"Edit block":"Add block"} — {person}</h3><button onClick={onClose}><X size={18} style={{color:C.muted}}/></button></div>
+      <div className="flex items-center justify-between mb-4"><h3 className="font-semibold" style={{fontFamily:"Montserrat,sans-serif"}}>{b?"Edit block":"Add block"} — {person}</h3><button onClick={onClose}><X size={18} style={{color:C.muted}}/></button></div>
       <Field label="Block type">
         <div className="flex gap-2 mt-1">
           {["event","duty","floating"].map(k=><button key={k} onClick={()=>setF({...f,kind:k, eventId: k==="event"?f.eventId:null})} className="px-3 py-1.5 rounded-md text-xs font-semibold capitalize" style={{background:f.kind===k?BLOCK_KIND_COLOR[k]:C.chip,color:f.kind===k?"#fff":C.ink}}>{k==="floating"?"Floating":k}</button>)}
@@ -2590,8 +2652,9 @@ function Directory({people,setPeople,vendors,setVendors,docs,setDocs,admin}){
     {tab==="vendors" && <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fill,minmax(290px,1fr))"}}>
       {fVendors.map(v=><Card key={v.id}>
         {!admin ? <>
-          <div className="flex items-start justify-between gap-2"><div><h3 className="font-semibold text-sm" style={{fontFamily:"Fraunces,serif"}}>{v.name}</h3><div className="text-xs" style={{color:C.muted}}>{v.category}</div></div><Pill text={v.type} color={v.type==="Hotel"?C.gold:C.nile}/></div>
-          <div className="flex items-center gap-1.5 mt-3 text-sm" style={{color:C.nile}}><Phone size={13}/>{v.contact} · {v.phone}</div>
+          <div className="flex items-start justify-between gap-2"><div><h3 className="font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>{v.name}</h3><div className="text-xs" style={{color:C.muted}}>{v.category}</div></div><Pill text={v.type} color={v.type==="Hotel"?C.goldInk:C.nile}/></div>
+          <div className="text-sm mt-3" style={{color:C.ink}}>{v.contact}</div>
+          <ContactLinks phone={v.phone}/>
           {v.note && <div className="text-xs mt-2 px-2.5 py-2 rounded-md" style={{background:C.paper,color:C.muted}}>{v.note}</div>}
         </> : <div className="space-y-2">
           <div className="flex items-center justify-between"><TxtCell value={v.name} onChange={val=>patchVendor(v.id,"name",val)} w={160}/><button onClick={()=>delVendor(v.id)} style={{color:C.muted}}><Trash2 size={14}/></button></div>
@@ -2625,7 +2688,7 @@ function PersonCard({p,idx,admin,patch,del}){
   return <Card>
     {!admin ? <>
       <div className="flex items-center gap-3"><Avatar name={p.name}/><div><div className="font-semibold text-sm">{p.name}</div><div className="text-xs" style={{color:C.muted}}>{p.role}{p.dept?" · "+p.dept:""}</div></div></div>
-      {p.contact && <div className="flex items-center gap-1.5 mt-3 text-sm" style={{color:C.nile}}><Phone size={13}/>{p.contact}</div>}
+      {p.contact && <ContactLinks phone={p.contact}/>}
     </> : <div className="space-y-2">
       <div className="flex items-center justify-between"><TxtCell value={p.name} onChange={v=>patch(idx,"name",v)} w={150}/><button onClick={()=>del(idx)} style={{color:C.muted}}><Trash2 size={14}/></button></div>
       <Select value={p.type} onChange={v=>patch(idx,"type",v)} options={["Staff","Volunteer"]} w={200}/>
@@ -2636,27 +2699,312 @@ function PersonCard({p,idx,admin,patch,del}){
   </Card>;
 }
 
+function telHref(p){ const d=String(p||"").replace(/[^\d+]/g,""); return d.replace(/\D/g,"").length>=7?d:""; }
+function ContactLinks({phone}){ const t=telHref(phone); if(!t) return phone && phone!=="\u2014" ? <div className="text-sm mt-2" style={{color:C.muted}}>{phone}</div> : null;
+  return <div className="flex items-center gap-2 mt-2 flex-wrap">
+    <a href={`tel:${t}`} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold" style={{background:C.deep,color:"#fff"}}><Phone size={13}/>{phone}</a>
+    <a href={`sms:${t}`} className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-semibold" style={{background:C.chip,color:C.teal}}><MessageSquare size={13}/>Text</a>
+  </div>; }
+
 /* ============================== HOTEL MAP ================================ */
-function HotelMap({map,setMap,admin}){
-  const fileRef=useRef();
-  const [uploading,setUploading]=useState(false);
-  const onFile=async(file)=>{ setUploading(true); const url = await uploadMapImage(file); setUploading(false); if(url) setMap({...map, imageUrl:url}); else alert("Upload failed — check your connection and try again."); };
-  return <div className="space-y-5">
-    <SectionTitle sub="Floor plan / property map for finding rooms fast">Hotel Map</SectionTitle>
+/* Conference Center floor plan, traced from the hotel's plan (coordinates match
+   "3. JW Marriott Conference Center Floor Plan.pdf" rendered at 110 dpi).
+   Rooms light up with whatever is happening in them on the chosen day/time. */
+const MAP_ZONES = [
+  // ---- Floor 1 · Conference Center South (Majestic + Royal)
+  {id:"mwf",label:"Majestic West Foyer",short:"West Foyer",f:1,x:55,y:636,w:25,h:172,k:"foyer",vert:true},
+  {id:"mb1",label:"Majestic Ballroom 1",short:"Majestic 1",f:1,x:80,y:636,w:87,h:54,k:"room"},
+  {id:"mb2",label:"Majestic Ballroom 2",short:"Majestic 2",f:1,x:80,y:690,w:87,h:55,k:"room"},
+  {id:"mb3",label:"Majestic Ballroom 3",short:"Majestic 3",f:1,x:80,y:745,w:87,h:55,k:"room"},
+  {id:"mb4",label:"Majestic Ballroom 4",short:"Majestic 4",f:1,x:167,y:636,w:90,h:164,k:"room"},
+  {id:"mcor",label:"Majestic Corridor",short:"Corridor",f:1,x:257,y:636,w:18,h:164,k:"foyer",vert:true},
+  {id:"mb5",label:"Majestic Ballroom 5",short:"Majestic 5",f:1,x:275,y:636,w:90,h:164,k:"room"},
+  {id:"mb6",label:"Majestic Ballroom 6",short:"Majestic 6",f:1,x:365,y:636,w:90,h:54,k:"room"},
+  {id:"mb7",label:"Majestic Ballroom 7",short:"Majestic 7",f:1,x:365,y:690,w:90,h:55,k:"room"},
+  {id:"mb8",label:"Majestic Ballroom 8",short:"Majestic 8",f:1,x:365,y:745,w:90,h:55,k:"room"},
+  {id:"mef",label:"Majestic East Foyer",short:"East Foyer",f:1,x:455,y:636,w:22,h:172,k:"foyer",vert:true},
+  {id:"msf",label:"Majestic South Foyer",short:"Majestic South Foyer",f:1,x:80,y:808,w:398,h:36,k:"foyer"},
+  {id:"rb1",label:"Royal Ballroom 1",short:"Royal 1",f:1,x:510,y:605,w:118,h:63,k:"room"},
+  {id:"rb2",label:"Royal Ballroom 2",short:"Royal 2",f:1,x:510,y:668,w:118,h:67,k:"room"},
+  {id:"rb3",label:"Royal Ballroom 3",short:"Royal 3",f:1,x:510,y:735,w:58,h:65,k:"room"},
+  {id:"rb4",label:"Royal Ballroom 4",short:"Royal 4",f:1,x:568,y:735,w:60,h:65,k:"room"},
+  {id:"silver",label:"Silver Office",short:"Silver Office",f:1,x:628,y:605,w:34,h:30,k:"room"},
+  {id:"ref",label:"Royal East Foyer",short:"Royal East Foyer",f:1,x:632,y:640,w:56,h:150,k:"foyer",vert:true},
+  {id:"rsf",label:"Royal South Foyer",short:"Royal South Foyer",f:1,x:478,y:802,w:122,h:42,k:"foyer"},
+  {id:"porte",label:"Porte Cochere (entrance)",short:"Porte Cochere · Entrance",f:1,x:180,y:856,w:200,h:30,k:"outdoor"},
+  {id:"magnolia",label:"Magnolia Courtyard",short:"Magnolia Courtyard",f:1,x:695,y:560,w:165,h:66,k:"outdoor"},
+  // ---- Floor 1 · Conference Center North (King, Garden, Sabal, Veranda, Banyan)
+  {id:"kb3",label:"King Ballroom 3",short:"King 3",f:1,x:380,y:262,w:110,h:158,k:"room"},
+  {id:"kb1",label:"King Ballroom 1",short:"King 1",f:1,x:490,y:262,w:100,h:78,k:"room"},
+  {id:"kb2",label:"King Ballroom 2",short:"King 2",f:1,x:490,y:340,w:100,h:80,k:"room"},
+  {id:"ksf",label:"King Ballroom South Foyer",short:"King South Foyer",f:1,x:375,y:420,w:217,h:46,k:"foyer"},
+  {id:"kef",label:"King East Foyer",short:"King East Foyer",f:1,x:592,y:255,w:42,h:340,k:"foyer",vert:true},
+  {id:"bizc",label:"Business Center",short:"Business Ctr",f:1,x:528,y:472,w:62,h:18,k:"service"},
+  {id:"g2",label:"Garden 2",short:"Garden 2",f:1,x:638,y:255,w:97,h:105,k:"room"},
+  {id:"g1",label:"Garden 1",short:"Garden 1",f:1,x:735,y:255,w:97,h:105,k:"room"},
+  {id:"gf",label:"Garden Foyer",short:"Garden Foyer",f:1,x:638,y:360,w:212,h:58,k:"foyer"},
+  {id:"banyan",label:"Banyan",short:"Banyan",f:1,x:868,y:358,w:62,h:62,k:"room"},
+  {id:"s3",label:"Sabal 3",short:"Sabal 3",f:1,x:690,y:420,w:49,h:48,k:"room"},
+  {id:"s2",label:"Sabal 2",short:"Sabal 2",f:1,x:739,y:420,w:49,h:48,k:"room"},
+  {id:"s1",label:"Sabal 1",short:"Sabal 1",f:1,x:788,y:420,w:49,h:48,k:"room"},
+  {id:"sf",label:"Sabal Foyer",short:"Sabal Foyer",f:1,x:638,y:468,w:200,h:26,k:"foyer"},
+  {id:"s7",label:"Sabal 7",short:"Sabal 7",f:1,x:638,y:494,w:50,h:50,k:"room"},
+  {id:"s6",label:"Sabal 6",short:"Sabal 6",f:1,x:688,y:494,w:50,h:50,k:"room"},
+  {id:"s5",label:"Sabal 5",short:"Sabal 5",f:1,x:738,y:494,w:50,h:50,k:"room"},
+  {id:"s4",label:"Sabal 4",short:"Sabal 4",f:1,x:788,y:494,w:50,h:50,k:"room"},
+  {id:"v2",label:"Veranda 2",short:"Veranda 2",f:1,x:698,y:112,w:52,h:93,k:"room"},
+  {id:"v1",label:"Veranda 1",short:"Veranda 1",f:1,x:750,y:112,w:50,h:93,k:"room"},
+  {id:"wc1",label:"Restrooms",short:"WC",f:1,x:58,y:808,w:22,h:16,k:"wc"},
+  {id:"wc2",label:"Restrooms",short:"WC",f:1,x:602,y:800,w:28,h:30,k:"wc"},
+  {id:"wc3",label:"Restrooms",short:"WC",f:1,x:534,y:520,w:54,h:34,k:"wc"},
+  {id:"wc4",label:"Restrooms",short:"WC",f:1,x:700,y:205,w:45,h:30,k:"wc"},
+  {id:"link1",label:"Corridor to Royal East Foyer",short:"",f:1,x:634,y:545,w:58,h:95,k:"foyer",deco:true},
+  // ---- Floor 2 · Palmetto + Keys
+  {id:"phall1",label:"Palmetto Foyer",short:"Palmetto Foyer",f:2,x:958,y:640,w:172,h:28,k:"foyer"},
+  {id:"phall2",label:"Palmetto Foyer",short:"",f:2,x:1060,y:668,w:38,h:144,k:"foyer",deco:true},
+  {id:"phall3",label:"Palmetto Foyer",short:"",f:2,x:900,y:795,w:160,h:17,k:"foyer",deco:true},
+  {id:"p1",label:"Palmetto 1",short:"P1",f:2,x:960,y:583,w:41,h:57,k:"room"},
+  {id:"p2",label:"Palmetto 2",short:"P2",f:2,x:1001,y:583,w:42,h:57,k:"room"},
+  {id:"p3",label:"Palmetto 3",short:"P3",f:2,x:1043,y:583,w:44,h:57,k:"room"},
+  {id:"p4",label:"Palmetto 4",short:"P4",f:2,x:1088,y:583,w:42,h:57,k:"room"},
+  {id:"p11",label:"Palmetto 11",short:"P11",f:2,x:1017,y:668,w:40,h:72,k:"room"},
+  {id:"p9",label:"Palmetto 9",short:"P9",f:2,x:960,y:745,w:47,h:50,k:"room"},
+  {id:"p10",label:"Palmetto 10",short:"P10",f:2,x:1010,y:742,w:42,h:53,k:"room"},
+  {id:"p5",label:"Palmetto 5",short:"P5",f:2,x:1100,y:668,w:65,h:48,k:"room"},
+  {id:"p6",label:"Palmetto 6",short:"P6",f:2,x:1100,y:716,w:65,h:47,k:"room"},
+  {id:"p7",label:"Palmetto 7",short:"P7",f:2,x:1100,y:763,w:65,h:47,k:"room"},
+  {id:"gold",label:"Gold Office",short:"Gold Office",f:2,x:866,y:795,w:34,h:24,k:"room"},
+  {id:"p8",label:"Palmetto 8",short:"P8",f:2,x:995,y:812,w:45,h:53,k:"room"},
+  {id:"keys",label:"Keys Boardroom",short:"Keys",f:2,x:1045,y:812,w:45,h:53,k:"room"},
+  {id:"pter",label:"Palmetto Terrace",short:"Terrace",f:2,x:1120,y:812,w:38,h:24,k:"outdoor"},
+  {id:"wc5",label:"Restrooms",short:"WC",f:2,x:966,y:672,w:20,h:68,k:"wc",vert:true},
+];
+
+const MAP_AREAS = {
+  all:   { label:"Whole conference center", vb:[40,98,1140,800] },
+  south: { label:"Majestic + Royal · Floor 1", vb:[45,592,655,302] },
+  north: { label:"King, Garden + Sabal · Floor 1", vb:[365,100,580,460] },
+  f2:    { label:"Palmetto + Keys · Floor 2", vb:[855,572,318,300] },
+};
+function zoneArea(z){ return z.f===2?"f2":(z.y<555?"north":"south"); }
+const ZONE_BY_ID = Object.fromEntries(MAP_ZONES.map(z=>[z.id,z]));
+const ROOM_ALIASES = {
+  "majestic ballroom (all)":["mb1","mb2","mb3","mb4","mcor","mb5","mb6","mb7","mb8"],
+  "majestic corridor":["mcor"], "majestic east foyer":["mef"], "majestic south foyer":["msf"], "majestic west foyer":["mwf"],
+  "south foyer area":["msf"], "foyers":["msf","rsf"], "common areas / foyers":["msf","rsf"], "majestic foyer":["msf"],
+  "outdoors — outside majestic ballroom & foyer":["porte"], "porte cochere":["porte"],
+  "royal east foyer":["ref"], "royal south foyer":["rsf"], "palmetto 1–3 (one each)":["p1","p2","p3"],
+  "history library":["p11"], "keys boardroom":["keys"], "gold office":["gold"], "silver office":["silver"], "magnolia courtyard":["magnolia"],
+  "king ballroom south foyer":["ksf"], "king east foyer":["kef"], "sabal foyer":["sf"], "garden foyer":["gf"], "banyan":["banyan"],
+  "palmetto terrace":["pter"], "business center":["bizc"],
+};
+function roomZones(name){
+  const n=String(name||"").trim().toLowerCase(); if(!n) return [];
+  if(ROOM_ALIASES[n]) return ROOM_ALIASES[n];
+  let m;
+  if((m=n.match(/^majestic ballroom (\d)/))) return ["mb"+m[1]];
+  if((m=n.match(/^royal ballroom (\d)/))) return ["rb"+m[1]];
+  if((m=n.match(/^king ballroom (\d)/))) return ["kb"+m[1]];
+  if((m=n.match(/^palmetto (\d+)/))) return ZONE_BY_ID["p"+m[1]]?["p"+m[1]]:[];
+  if((m=n.match(/^sabal (\d)/))) return ["s"+m[1]];
+  if((m=n.match(/^garden (\d)/))) return ["g"+m[1]];
+  if((m=n.match(/^veranda (\d)/))) return ["v"+m[1]];
+  if(n.includes("majestic")) return ["mb1","mb2","mb3","mb4","mcor","mb5","mb6","mb7","mb8"];
+  return [];
+}
+/* Places outside the conference center. Numbers match the hotel's resort map. */
+const RESORT_SPOTS = [
+  { name:"Main Lobby & Valet", match:["hotel lobby","lobby bar","main lobby"], where:"Resort main entrance (#5 on the resort map). Front desk, valet, Turnberry News retail." },
+  { name:"Hotel Lobby Bar", match:["hotel lobby bar"], where:"In the main lobby building (#5). Soff's Lounge (#11) is nearby." },
+  { name:"Corsair Kitchen & Bar", match:["corsair"], where:"#9 on the resort map, by the golf courses. Corsair Lawn is #33." },
+  { name:"Jenkins Suite", match:["jenkins"], where:"Hotel suite — get the room number from the Staff Office (Gold Office, Floor 2)." },
+  { name:"Cascata Adult Pool", match:["cascata"], where:"#15 on the resort map." },
+  { name:"Pools, Tidal Cove & beach", match:["pool / tidal","tidal cove","beach"], where:"Tidal Cove entrance is #16; Laguna, Oasis and lazy river #19–21." },
+  { name:"Off-site (buses)", match:["offsite","off-site"], where:"305 Transportation coaches load at the Porte Cochere by the Conference Center entrance." },
+  { name:"Golf courses + Pro Shop", match:["golf"], where:"Miller Course (#26) and Soffer Course (#27); Pro Shop is #29 and the starter booth #28 on the resort map." },
+  { name:"Starbucks", match:["starbucks"], where:"#12 on the resort map, by Conference Center North." },
+  { name:"FedEx Office / Business Center", match:["fedex","business center"], where:"#35 — inside the Conference Center, off the King East Foyer." },
+];
+function resortSpot(room){ const n=String(room||"").toLowerCase(); return RESORT_SPOTS.find(s=>s.match.some(m=>n.includes(m))); }
+function todayISO(){ const d=new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; }
+function nowHHMM(){ const d=new Date(); return `${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")}`; }
+function convDates(schedule){ return Array.from(new Set(schedule.filter(e=>!e.ongoing&&e.date).map(e=>e.date))).sort(); }
+function eventOnDay(e,day){ return e.ongoing ? (!e.ongoingDates||e.ongoingDates.length===0||e.ongoingDates.includes(day)) : e.date===day; }
+function eventAt(e,day,t){ if(!eventOnDay(e,day)) return false; if(t==="all"||e.ongoing||e.allDay||!e.start) return true; const m=timeToMin(t); return timeToMin(e.start)<=m && m<(e.end?timeToMin(e.end):timeToMin(e.start)+60); }
+const TIME_OPTS = Array.from({length:36},(_,i)=>{ const m=6*60+i*30; return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); });
+
+function HotelMap({map,setMap,admin,schedule,focus,setFocus}){
+  const dates = useMemo(()=>convDates(schedule),[schedule]);
+  const today = todayISO(); const isLive = dates.includes(today);
+  const [day,setDay]=useState(isLive?today:(dates.find(d=>d.endsWith("-05"))||dates[0]||""));
+  const [time,setTime]=useState(isLive?"now":"all");
+  const narrow = typeof window!=="undefined" && window.innerWidth<760;
+  const [area,setArea]=useState(narrow?"south":"all");
+  const [view,setView]=useState("plan"); // plan | resort | official
+  const [sel,setSel]=useState(null); // {label, zones:[ids], room?}
+  const [q,setQ]=useState("");
+  const [tick,setTick]=useState(0);
+  useEffect(()=>{ if(time!=="now") return; const t=setInterval(()=>setTick(x=>x+1),60000); return ()=>clearInterval(t); },[time]);
+  const t = time==="now" ? nowHHMM() : time;
+
+  /* Coming from another tab with a room in hand */
+  useEffect(()=>{ if(!focus) return; const zs=roomZones(focus);
+    if(zs.length){ setSel({label:focus, zones:zs, room:focus}); setView("plan"); setArea(a=> narrow ? zoneArea(ZONE_BY_ID[zs[0]]) : (a==="all"?"all":zoneArea(ZONE_BY_ID[zs[0]]))); }
+    else { setView("resort"); setSel({label:focus, zones:[], room:focus}); }
+  },[focus]);
+
+  const inScope = useMemo(()=>schedule.filter(e=>eventAt(e,day,t)),[schedule,day,t,tick]);
+  const zoneEvents = useMemo(()=>{ const m={}; inScope.forEach(e=>(e.rooms||[]).forEach(r=>roomZones(r).forEach(z=>{ (m[z]=m[z]||[]).push(e); }))); 
+    Object.values(m).forEach(l=>l.sort((a,b)=>(a.ongoing?1:0)-(b.ongoing?1:0)||timeToMin(a.start)-timeToMin(b.start))); return m; },[inScope]);
+  const elsewhere = useMemo(()=>inScope.filter(e=>(e.rooms||[]).length===0 || (e.rooms||[]).every(r=>roomZones(r).length===0)),[inScope]);
+  const listed = useMemo(()=>{ const ql=q.trim().toLowerCase();
+    const rows=[]; inScope.forEach(e=>{ const rooms=(e.rooms||[]).length?e.rooms:["(room TBD)"]; rooms.forEach(r=>rows.push({e,r})); });
+    return rows.filter(({e,r})=>!ql||(e.name+" "+r+" "+(e.category||"")).toLowerCase().includes(ql))
+      .sort((a,b)=>(a.e.ongoing?1:0)-(b.e.ongoing?1:0)||timeToMin(a.e.start)-timeToMin(b.e.start)||a.r.localeCompare(b.r)); },[inScope,q]);
+  const roomHits = useMemo(()=>{ const ql=q.trim().toLowerCase(); if(ql.length<2) return [];
+    const seen=new Set(); return MAP_ZONES.filter(z=>!z.deco&&z.k!=="wc"&&z.label.toLowerCase().includes(ql)&&!seen.has(z.label)&&seen.add(z.label)).slice(0,6); },[q]);
+
+  const selSet = new Set(sel?.zones||[]);
+  const selEventsDay = useMemo(()=>{ if(!sel) return []; const zs=new Set(sel.zones);
+    return schedule.filter(e=>eventOnDay(e,day) && (e.rooms||[]).some(r=> sel.zones.length? roomZones(r).some(z=>zs.has(z)) : r===sel.room))
+      .sort((a,b)=>(a.ongoing?1:0)-(b.ongoing?1:0)||timeToMin(a.start)-timeToMin(b.start)); },[sel,schedule,day]);
+  const pick=(z)=>{ if(z.deco) return; setSel(s=> s&&s.zones.length===1&&s.zones[0]===z.id ? null : {label:z.label, zones:[z.id]}); };
+  const vb = MAP_AREAS[area].vb;
+  const zonesShown = MAP_ZONES.filter(z=> area==="all" || zoneArea(z)===area || (area==="south"&&z.id==="link1"));
+
+  const timeLabel = time==="all" ? "all day" : time==="now" ? `right now (${fmtTime(t)})` : `at ${fmtTime(t)}`;
+  const chip=(on)=>({background:on?C.deep:"#fff",color:on?"#fff":C.teal,border:`1px solid ${on?C.deep:C.line}`});
+
+  return <div className="space-y-4">
+    <SectionTitle sub="What's where — rooms light up with what's happening in them. Tap a room for its full day.">Map</SectionTitle>
+
     <Card>
-      {map.imageUrl ? <img src={map.imageUrl} alt="Hotel map" className="w-full rounded-lg" style={{border:`1px solid ${C.line}`}}/> :
-        <div className="flex flex-col items-center justify-center py-16 text-center" style={{color:C.muted}}>
-          <MapIcon size={36} style={{color:C.muted}}/>
-          <p className="text-sm mt-3 max-w-xs">No map uploaded yet.</p>
-        </div>}
-      {admin && <div className="mt-4 flex items-center gap-3">
-        <button onClick={()=>fileRef.current.click()} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}><Upload size={15}/>{map.imageUrl?"Replace map image":"Upload map image"}</button>
-        <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e=>{ if(e.target.files[0]) onFile(e.target.files[0]); }}/>
-        {map.imageUrl && <button onClick={()=>setMap({...map,imageUrl:""})} className="text-xs font-semibold" style={{color:C.neg}}>Remove</button>}
-      </div>}
-      {admin && <textarea value={map.note} onChange={e=>setMap({...map,note:e.target.value})} placeholder="Notes about the map" rows={2} className="w-full mt-3 text-sm px-3 py-2 rounded-md outline-none" style={{border:`1px solid ${C.line}`}}/>}
-      {!admin && map.note && <p className="text-sm mt-3" style={{color:C.muted}}>{map.note}</p>}
+      <div className="flex flex-wrap items-center gap-2">
+        {dates.map(d=><button key={d} onClick={()=>{setDay(d); if(time==="now"&&d!==today) setTime("all");}} className="px-3 py-1.5 rounded-full text-sm font-semibold" style={chip(day===d)}>{fmtDateShort(d)} {Number(d.slice(8))}{d===today?" · Today":""}</button>)}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 mt-3">
+        {isLive && day===today && <button onClick={()=>setTime("now")} className="px-3 py-1.5 rounded-full text-sm font-semibold flex items-center gap-1.5" style={chip(time==="now")}><Navigation size={13}/>Right now</button>}
+        <button onClick={()=>setTime("all")} className="px-3 py-1.5 rounded-full text-sm font-semibold" style={chip(time==="all")}>All day</button>
+        <select value={time==="all"||time==="now"?"":time} onChange={e=>setTime(e.target.value||"all")} className="px-3 py-1.5 rounded-full text-sm font-semibold outline-none" style={{...chip(time!=="all"&&time!=="now"),appearance:"auto"}}>
+          <option value="">Pick a time…</option>{TIME_OPTS.map(o=><option key={o} value={o}>{fmtTime(o)}</option>)}
+        </select>
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-full flex-1 min-w-[200px]" style={{background:"#fff",border:`1px solid ${C.line}`}}><Search size={14} style={{color:C.muted}}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Find a room or event…" className="outline-none text-sm flex-1 bg-transparent"/>{q&&<button onClick={()=>setQ("")}><X size={13} style={{color:C.muted}}/></button>}</div>
+      </div>
+      {roomHits.length>0 && <div className="flex flex-wrap gap-2 mt-2">{roomHits.map(z=><button key={z.id} onClick={()=>{ const zs=MAP_ZONES.filter(x=>x.label===z.label).map(x=>x.id); setSel({label:z.label,zones:zs}); setView("plan"); if(area!=="all"||narrow) setArea(zoneArea(z)); }} className="px-2.5 py-1 rounded-full text-xs font-semibold flex items-center gap-1" style={{background:C.goldSoft,color:C.goldInk}}><MapPin size={11}/>{z.label} · Floor {z.f}</button>)}</div>}
     </Card>
+
+    <div className="flex flex-wrap items-center gap-1 rounded-lg p-1" style={{background:C.chip,width:"fit-content",maxWidth:"100%"}}>
+      {[["plan","Conference Center"],["resort","Around the resort"],["official","Hotel's floor plan"]].map(([id,l])=><button key={id} onClick={()=>setView(id)} className="px-3 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap" style={{background:view===id?"#fff":"transparent",color:C.teal,boxShadow:view===id?"0 1px 2px #0002":"none"}}>{l}</button>)}
+    </div>
+
+    {view==="plan" && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
+      <Card pad={false}>
+        <div className="flex gap-1.5 px-4 pt-4 overflow-x-auto">
+          {Object.entries(MAP_AREAS).map(([id,a])=><button key={id} onClick={()=>setArea(id)} className="px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap" style={chip(area===id)}>{a.label}</button>)}
+        </div>
+        <div className="overflow-auto px-2 pb-2 pt-1" style={{WebkitOverflowScrolling:"touch"}}>
+          <svg viewBox={vb.join(" ")} style={{width:"100%",minWidth:area==="f2"?300:Math.min(vb[2],area==="all"?900:640),maxWidth:area==="all"?"none":(area==="f2"?560:860),margin:"0 auto",display:"block"}} role="img" aria-label={`Conference Center map, ${timeLabel}`}>
+            <defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#c9d6c0" strokeWidth="2"/></pattern></defs>
+            {area==="all" && <>
+              <text x={60} y={590} fontFamily={HEAD} fontSize="13" fontWeight="800" fill={C.muted} letterSpacing="2">FLOOR 1</text>
+              <text x={960} y={566} fontFamily={HEAD} fontSize="13" fontWeight="800" fill={C.muted} letterSpacing="2">FLOOR 2</text>
+              <line x1={935} y1={560} x2={935} y2={890} stroke={C.line} strokeDasharray="4 4"/>
+            </>}
+            {zonesShown.map(z=>{ const evs=zoneEvents[z.id]||[]; const busy=evs.length>0; const on=selSet.has(z.id);
+              const ongoingOnly=busy&&evs.every(e=>e.ongoing);
+              const fill = z.k==="wc"?"#e3ecea": busy ? (ongoingOnly?C.seafoam:C.teal) : z.k==="outdoor"?"url(#hatch)": z.k==="foyer"?"#eef3f2": z.k==="service"?"#f1f4f3":"#ffffff";
+              const txt = busy&&!ongoingOnly?"#fff":C.ink;
+              const fs = Math.max(7.5, Math.min(11, z.w/7));
+              const lines=[]; const maxCh=Math.floor((z.vert?z.h:z.w)/ (fs*0.56));
+              const clip=(s)=> s.length>maxCh ? s.slice(0,Math.max(3,maxCh-1))+"…" : s;
+              if(z.k==="wc") lines.push({t:"WC",b:true});
+              else if(z.short){ lines.push({t:clip(z.short),b:true}); if(busy && !z.vert && z.h>=40){ lines.push({t:clip(evs[0].name)}); if(evs.length>1 && z.h>=62) lines.push({t:`+${evs.length-1} more`}); } }
+              const cx=z.x+z.w/2, cy=z.y+z.h/2;
+              return <g key={z.id} onClick={()=>pick(z)} style={{cursor:z.deco?"default":"pointer"}}>
+                <title>{z.label}{busy?" — "+evs.map(e=>e.name).join(" · "):""}</title>
+                <rect x={z.x} y={z.y} width={z.w} height={z.h} rx={z.k==="room"?3:2} fill={fill} stroke={on?C.gold:(z.k==="outdoor"?C.sage:"#9fb8b6")} strokeWidth={on?3.5:0.9} strokeDasharray={z.k==="outdoor"?"4 3":undefined}/>
+                {lines.length>0 && <text x={cx} y={cy-(lines.length-1)*fs*0.62} textAnchor="middle" dominantBaseline="middle" fontFamily={HEAD} fill={z.k==="outdoor"&&!busy?C.nile:txt} transform={z.vert?`rotate(-90 ${cx} ${cy})`:undefined} style={{pointerEvents:"none"}}>
+                  {lines.map((l,i)=><tspan key={i} x={cx} dy={i===0?0:fs*1.25} fontSize={l.b?fs:fs*0.88} fontWeight={l.b?700:500} opacity={l.b||!busy?1:0.92}>{l.t}</tspan>)}
+                </text>}
+              </g>; })}
+            {(area==="all"||area==="f2") && <g style={{pointerEvents:"none"}}><circle cx={883} cy={784} r={8} fill={C.gold}/><text x={883} y={785} textAnchor="middle" dominantBaseline="middle" fontSize="10" fontWeight="800" fill={C.deep}>★</text><text x={883} y={832} textAnchor="middle" fontFamily={HEAD} fontSize="8.5" fontWeight="700" fill={C.goldInk}>Staff Office</text></g>}
+            {(area==="all"||area==="south") && <g style={{pointerEvents:"none"}}><path d="M 168 896 L 168 874" stroke={C.goldInk} strokeWidth="2.5"/><polygon points="161,876 175,876 168,866" fill={C.goldInk}/></g>}
+          </svg>
+        </div>
+        <div className="flex flex-wrap gap-x-4 gap-y-1.5 px-4 pb-4 text-[11px]" style={{color:C.muted}}>
+          <span className="flex items-center gap-1.5"><span style={{width:12,height:12,borderRadius:3,background:C.teal,display:"inline-block"}}/>In use {timeLabel}</span>
+          <span className="flex items-center gap-1.5"><span style={{width:12,height:12,borderRadius:3,background:C.seafoam,display:"inline-block"}}/>Open all convention</span>
+          <span className="flex items-center gap-1.5"><span style={{width:12,height:12,borderRadius:3,background:"#fff",border:"1px solid #9fb8b6",display:"inline-block"}}/>Free</span>
+          <span className="flex items-center gap-1.5"><span style={{width:12,height:12,borderRadius:3,background:"#eef3f2",border:"1px solid #9fb8b6",display:"inline-block"}}/>Foyer / hallway</span>
+          <span className="flex items-center gap-1.5"><span style={{color:C.goldInk,fontWeight:800}}>★</span>Staff Office (Gold Office)</span>
+          <span className="flex items-center gap-1.5"><span style={{color:C.goldInk,fontWeight:800}}>▲</span>Conference Center entrance</span>
+        </div>
+      </Card>
+
+      <div className="space-y-4">
+        {sel && <Card style={{borderColor:C.gold,borderWidth:2}}>
+          <div className="flex items-start justify-between gap-2">
+            <div><div className="text-[11px] font-bold uppercase tracking-wide" style={{color:C.goldInk}}>{sel.zones.length?`Floor ${ZONE_BY_ID[sel.zones[0]].f}`:"Around the resort"} · {fmtDateShort(day)} {Number(day.slice(8))}</div>
+              <h3 className="font-bold text-lg leading-tight" style={{fontFamily:HEAD,color:C.teal}}>{sel.label}</h3></div>
+            <button onClick={()=>{setSel(null); setFocus&&setFocus(null);}}><X size={18} style={{color:C.muted}}/></button>
+          </div>
+          {!sel.zones.length && resortSpot(sel.room) && <p className="text-sm mt-2" style={{color:C.muted}}>{resortSpot(sel.room).where}</p>}
+          <div className="mt-3 space-y-2">
+            {selEventsDay.length===0 && <p className="text-sm" style={{color:C.muted}}>Nothing scheduled here this day.</p>}
+            {selEventsDay.map(e=>{ const live=eventAt(e,day,t)&&time!=="all"; return <div key={e.id} className="rounded-lg px-3 py-2" style={{background:live?C.goldSoft:C.chip}}>
+              <div className="text-xs font-semibold flex items-center gap-1.5" style={{color:live?C.goldInk:C.muted}}>{live&&<span className="inline-block w-2 h-2 rounded-full" style={{background:C.goldInk}}/>}{e.ongoing?"Open all day":e.allDay?"All day":fmtRange(e.start,e.end)}{live?" · happening now":""}</div>
+              <div className="text-sm font-semibold" style={{color:C.ink}}>{e.name}</div>
+              {(e.setup||(e.assignees||[]).length>0) && <div className="text-xs mt-0.5" style={{color:C.muted}}>{e.setup?`Setup: ${e.setup}`:""}{e.setup&&(e.assignees||[]).length?" · ":""}{(e.assignees||[]).length?`Staff: ${e.assignees.join(", ")}`:""}</div>}
+            </div>; })}
+          </div>
+        </Card>}
+
+        <Card>
+          <h3 className="font-bold text-sm mb-1" style={{fontFamily:HEAD,color:C.teal}}>What's where {timeLabel}</h3>
+          <p className="text-xs mb-3" style={{color:C.muted}}>{fmtDate(day)} · tap a line to find it on the map</p>
+          {listed.length===0 && <p className="text-sm" style={{color:C.muted}}>{q?"No matches.":"Nothing scheduled at this time."}</p>}
+          <div className="space-y-1 max-h-[520px] overflow-auto -mx-1 px-1">
+            {listed.map(({e,r},i)=>{ const zs=roomZones(r); const spot=!zs.length&&resortSpot(r);
+              return <button key={e.id+r+i} onClick={()=>{ if(zs.length){ setSel({label:r,zones:zs,room:r}); setView("plan"); if(area!=="all"||narrow) setArea(zoneArea(ZONE_BY_ID[zs[0]])); } else { setSel({label:r,zones:[],room:r}); } }} className="w-full text-left rounded-lg px-2.5 py-2 flex items-start gap-2.5 hover:bg-gray-50">
+                <span className="text-[11px] font-semibold w-[62px] flex-shrink-0 pt-0.5" style={{color:C.muted}}>{e.ongoing||e.allDay?"All day":fmtTime(e.start)}</span>
+                <span className="flex-1 min-w-0"><span className="block text-sm font-semibold leading-snug" style={{color:C.ink}}>{e.name}</span>
+                  <span className="text-xs flex items-center gap-1" style={{color:zs.length?C.nile:C.muted}}><MapPin size={11}/>{r}{zs.length?` · Floor ${ZONE_BY_ID[zs[0]].f}`:spot?" · see Around the resort":""}</span></span>
+              </button>; })}
+          </div>
+        </Card>
+      </div>
+    </div>}
+
+    {view==="resort" && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
+      <Card><img src="/maps/resort-map.png" alt="JW Marriott Turnberry resort map" className="w-full rounded-lg" style={{border:`1px solid ${C.line}`}}/>
+        <p className="text-xs mt-2" style={{color:C.muted}}>Hotel's resort map (April 2026). The Conference Center is #31 (North) and #32 (South), entrance at the bottom right.</p></Card>
+      <div className="space-y-3">
+        {sel && !sel.zones.length && <Card style={{borderColor:C.gold,borderWidth:2}}><h3 className="font-bold" style={{fontFamily:HEAD,color:C.teal}}>{sel.label}</h3>
+          <p className="text-sm mt-1" style={{color:C.muted}}>{resortSpot(sel.room)?.where||"Not on the conference center plan — check the event details or ask the Staff Office."}</p>
+          {selEventsDay.map(e=><div key={e.id} className="text-sm mt-2"><b>{e.ongoing||e.allDay?"All day":fmtRange(e.start,e.end)}</b> · {e.name}</div>)}</Card>}
+        <Card><h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>Places outside the Conference Center</h3>
+          <div className="space-y-2.5">{RESORT_SPOTS.map(s=><div key={s.name}><div className="text-sm font-semibold">{s.name}</div><div className="text-xs" style={{color:C.muted}}>{s.where}</div></div>)}</div></Card>
+      </div>
+    </div>}
+
+    {view==="official" && <Card>
+      <img src={map.imageUrl&&map.imageUrl!=="/floorplan-seed.png"?map.imageUrl:"/maps/conference-center.png"} alt="JW Marriott Turnberry Conference Center floor plan" className="w-full rounded-lg" style={{border:`1px solid ${C.line}`}}/>
+      {map.note && <p className="text-sm mt-3" style={{color:C.muted}}>{map.note}</p>}
+      {admin && <HotelMapAdmin map={map} setMap={setMap}/>}
+    </Card>}
+  </div>;
+}
+function HotelMapAdmin({map,setMap}){
+  const fileRef=useRef(); const [uploading,setUploading]=useState(false);
+  const onFile=async(file)=>{ setUploading(true); const url = await uploadMapImage(file); setUploading(false); if(url) setMap({...map, imageUrl:url},"Replaced the hotel floor plan image"); else alert("Upload failed — check your connection and try again."); };
+  return <div className="mt-4 pt-4 space-y-3" style={{borderTop:`1px solid ${C.line}`}}>
+    <div className="flex items-center gap-3 flex-wrap">
+      <button onClick={()=>fileRef.current.click()} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}>{uploading?<Loader2 size={15} className="animate-spin"/>:<Upload size={15}/>}Replace floor plan image</button>
+      <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={e=>{ if(e.target.files[0]) onFile(e.target.files[0]); }}/>
+      {map.imageUrl && map.imageUrl!=="/floorplan-seed.png" && <button onClick={()=>setMap({...map,imageUrl:""},"Reset the hotel floor plan image")} className="text-xs font-semibold" style={{color:C.neg}}>Use the built-in plan</button>}
+    </div>
+    <textarea value={map.note||""} onChange={e=>setMap({...map,note:e.target.value})} placeholder="Notes under the floor plan" rows={2} className="w-full text-sm px-3 py-2 rounded-md outline-none" style={{border:`1px solid ${C.line}`}}/>
+    <p className="text-[11px]" style={{color:C.muted}}>Rooms on the interactive map light up from each event's Room(s) field — keep using the room names in the event editor.</p>
   </div>;
 }
 
@@ -2671,7 +3019,7 @@ function Faq({faq,setFaq,admin}){
     <SectionTitle sub="Scenario-based answers staff can search fast, on their phone" right={admin && <button onClick={()=>setAdding(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}><Plus size={15}/>Add FAQ</button>}>What do I do if…</SectionTitle>
     <div className="flex items-center gap-2 px-3 py-2 rounded-md" style={{background:"#fff",border:`1px solid ${C.line}`,maxWidth:360}}><Search size={15} style={{color:C.muted}}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search a scenario…" className="outline-none text-sm flex-1"/></div>
     <div className="space-y-2">{filtered.map(f=><Card key={f.id}>
-      {!admin ? <><div className="font-semibold text-sm flex items-center gap-2"><HelpCircle size={15} style={{color:C.gold}}/>{f.q}</div><div className="text-sm mt-2" style={{color:C.muted}}>{f.a}</div></>
+      {!admin ? <><div className="font-semibold text-sm flex items-center gap-2"><HelpCircle size={15} style={{color:C.goldInk}}/>{f.q}</div><div className="text-sm mt-2" style={{color:C.muted}}>{f.a}</div></>
       : <div className="space-y-2">
           <div className="flex items-center gap-2"><TxtCell value={f.q} onChange={v=>patch(f.id,"q",v)} w={420}/><button onClick={()=>del(f.id)} style={{color:C.muted}}><Trash2 size={14}/></button></div>
           <textarea value={f.a} onChange={e=>patch(f.id,"a",e.target.value)} rows={2} className="w-full text-sm px-3 py-2 rounded-md outline-none" style={{border:`1px solid ${C.line}`}}/>
@@ -2684,7 +3032,7 @@ function FaqModal({onClose,onSave}){
   const [q,setQ]=useState(""); const [a,setA]=useState("");
   return <div className="fixed inset-0 flex items-center justify-center px-4" style={{background:"#00000066",zIndex:50}}>
     <Card style={{maxWidth:440,width:"100%"}}>
-      <div className="flex items-center justify-between mb-3"><h3 className="font-semibold" style={{fontFamily:"Fraunces,serif"}}>Add FAQ item</h3><button onClick={onClose}><X size={18} style={{color:C.muted}}/></button></div>
+      <div className="flex items-center justify-between mb-3"><h3 className="font-semibold" style={{fontFamily:"Montserrat,sans-serif"}}>Add FAQ item</h3><button onClick={onClose}><X size={18} style={{color:C.muted}}/></button></div>
       <Field label="Scenario / question"><input value={q} onChange={e=>setQ(e.target.value)} placeholder="e.g. A guest needs a wheelchair" className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
       <Field label="Answer"><textarea value={a} onChange={e=>setA(e.target.value)} rows={3} className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
       <button onClick={()=>onSave({q,a})} className="w-full py-2.5 rounded-md text-white font-semibold text-sm" style={{background:C.deep}}>Add</button>
@@ -2715,7 +3063,7 @@ function BudgetPatchBanner({expenses,setExpenses,income,setIncome,tracker,settin
   return <Card style={{borderColor:C.gold,background:C.goldSoft}}>
     <div className="flex items-start justify-between gap-3 flex-wrap">
       <div>
-        <h3 className="font-semibold" style={{fontFamily:"Fraunces,serif"}}>{BUDGET_PATCH_LABEL}: {preview.pending} change{preview.pending===1?"":"s"} ready</h3>
+        <h3 className="font-semibold" style={{fontFamily:"Montserrat,sans-serif"}}>{BUDGET_PATCH_LABEL}: {preview.pending} change{preview.pending===1?"":"s"} ready</h3>
         <p className="text-xs mt-0.5" style={{color:C.muted}}>{patch.blurb}</p>
         <p className="text-sm mt-2"><b>Effect on the convention budget:</b> expense {sgn(preview.delta.expense)} · income {sgn(preview.delta.income)} · <b style={{color:preview.delta.net>=0?C.pos:C.neg}}>net {sgn(preview.delta.net)}</b></p>
       </div>
@@ -2730,14 +3078,15 @@ function BudgetPatchBanner({expenses,setExpenses,income,setIncome,tracker,settin
   </Card>;
 }
 
-function BudgetSection({expenses,setExpenses,income,setIncome,settings,setSettings,sponsors,setSponsors,audit,tracker,setTracker,editor,headcount}){
+function BudgetSection({expenses,setExpenses,income,setIncome,settings,setSettings,sponsors,setSponsors,audit,tracker,setTracker,editor,headcount,funds,setFunds}){
   const [sub,setSub]=useState("overview");
-  const SUBS=[{id:"overview",label:"Overview"},{id:"budget",label:"Budget"},{id:"tracker",label:"Expense Tracker"},{id:"income",label:"Income"},{id:"foundation",label:"Foundation"},{id:"housing",label:"Housing"},{id:"cashflow",label:"Cash Flow"},{id:"activity",label:"Activity"}];
+  const SUBS=[{id:"overview",label:"Overview"},{id:"budget",label:"Budget"},{id:"tracker",label:"Expense Tracker"},{id:"income",label:"Income"},{id:"foundation",label:"Foundation"},{id:"housing",label:"Housing"},{id:"cashflow",label:"Cash Flow"},{id:"chapters",label:"Chapter Funds"},{id:"activity",label:"Activity"}];
   return <div className="space-y-5">
-    <div className="flex items-center rounded-md overflow-hidden w-fit" style={{border:`1px solid ${C.line}`}}>
-      {SUBS.map(s=><button key={s.id} onClick={()=>setSub(s.id)} className="px-4 py-2 text-sm font-semibold" style={{background:sub===s.id?C.deep:"#fff",color:sub===s.id?"#fff":C.ink}}>{s.label}</button>)}
+    <div className="flex items-center rounded-md overflow-x-auto max-w-full w-fit" style={{border:`1px solid ${C.line}`}}>
+      {SUBS.map(s=><button key={s.id} onClick={()=>setSub(s.id)} className="px-4 py-2 text-sm font-semibold whitespace-nowrap" style={{background:sub===s.id?C.deep:"#fff",color:sub===s.id?"#fff":C.ink}}>{s.label}</button>)}
     </div>
-    <BudgetPatchBanner expenses={expenses} setExpenses={setExpenses} income={income} setIncome={setIncome} tracker={tracker} settings={settings}/>
+    {sub!=="chapters" && <BudgetPatchBanner expenses={expenses} setExpenses={setExpenses} income={income} setIncome={setIncome} tracker={tracker} settings={settings}/>}
+    {sub==="chapters" && <ChapterFunds funds={funds} setFunds={setFunds}/>}
     {sub==="overview" && <BudgetOverview expenses={expenses} income={income} tracker={tracker} settings={settings} setSettings={setSettings} sponsors={sponsors} headcount={headcount} go={setSub}/>}
     {sub==="budget" && <Budget expenses={expenses} setExpenses={setExpenses} settings={settings} setSettings={setSettings} editor={editor} tracker={tracker}/>}
     {sub==="tracker" && <Tracker tracker={tracker} setTracker={setTracker} expenses={expenses} settings={settings}/>}
@@ -2746,6 +3095,140 @@ function BudgetSection({expenses,setExpenses,income,setIncome,settings,setSettin
     {sub==="housing" && <Housing expenses={expenses} income={income} settings={settings} tracker={tracker}/>}
     {sub==="cashflow" && <CashFlow expenses={expenses} income={income} sponsors={sponsors} settings={settings} tracker={tracker}/>}
     {sub==="activity" && <Activity audit={audit} expenses={expenses} setExpenses={setExpenses} editor={editor}/>}
+  </div>;
+}
+
+/* ============================== CHAPTER FUNDS (admin) ===================== */
+/* Per open chapter: delegate allotment, delegates registered, and whether the Chapter
+   Leadership Fund can cover travel + where the grant request stands. Admin only — stored
+   under its own key, which row-level security limits to admins. Rows arrive through a
+   one-time CSV import (Apply banner), never from the code. */
+const CF_RO = ["chapter","institution","chapter_status","fund_accounts","run_by","agreement_status","travel_available","fund_notes"];
+const CF_EDIT = ["membership_jan2027","delegate_allotment","delegates_registered","approx_balance_nov30","available_for_grants","grant_request_status","grant_amount_approved","flights_booked_via","notes"];
+const CF_MONEY = ["approx_balance_nov30","available_for_grants","grant_amount_approved"];
+const CF_NUM = ["membership_jan2027","delegate_allotment","delegates_registered",...CF_MONEY];
+const GRANT_STATUSES = ["Not started","Requested","Approved","Denied","Paid"];
+const FLIGHT_OPTS = ["Not booked","Navan (HQ)","Chapter"];
+const CF_PATCH_ID = "chapterfunds-2026-12-02";
+const CF_SOURCE = "Courtney's Chapter Leadership Fund report, 12/2/26 (open chapters + colonies)";
+function autoAllot(m){ const n=Number(m); if(!(n>0)) return null; return n<=50?1:n<=99?2:3; }
+function cfAllot(r){ return (r.delegate_allotment!==null&&r.delegate_allotment!==undefined&&r.delegate_allotment!=="") ? Number(r.delegate_allotment) : (autoAllot(r.membership_jan2027)||0); }
+function cfOutstanding(r){ return /agreement outstanding/i.test(r.travel_available||""); }
+function cfNum(v){ if(v===null||v===undefined) return null; const s=String(v).replace(/[$,\s]/g,""); if(s==="") return null; const n=Number(s); return isFinite(n)?n:null; }
+function parseChapterCSV(text, keepMoney){
+  const rows=parseCSV(text.replace(/^﻿/,"")).filter(r=>r.some(c=>String(c).trim()!==""));
+  if(rows.length<2) return { error:"That file has no rows." };
+  const head=rows[0].map(h=>String(h).trim().toLowerCase().replace(/[^a-z0-9]+/g,"_").replace(/^_|_$/g,""));
+  if(!head.includes("chapter")) return { error:"Couldn't find a \"chapter\" column — is this Chapter_Funds_Open_Chapters.csv?" };
+  const out=rows.slice(1).map((r,i)=>{ const o={id:"cf"+i}; head.forEach((h,j)=>{ if([...CF_RO,...CF_EDIT].includes(h)) o[h]=String(r[j]??"").trim(); });
+    CF_NUM.forEach(k=>{ o[k]=cfNum(o[k]); });
+    if(!keepMoney) CF_MONEY.forEach(k=>{ o[k]=null; });
+    if(!GRANT_STATUSES.includes(o.grant_request_status)) o.grant_request_status="Not started";
+    if(!FLIGHT_OPTS.includes(o.flights_booked_via)) o.flights_booked_via= /navan|hq/i.test(o.flights_booked_via||"")?"Navan (HQ)": /chapter/i.test(o.flights_booked_via||"")?"Chapter":"Not booked";
+    if(o.delegate_allotment!==null && o.delegate_allotment===autoAllot(o.membership_jan2027)) o.delegate_allotment=null; // keep auto unless it truly differs
+    o.notes=o.notes||""; return o; }).filter(o=>o.chapter);
+  const missing=[...CF_RO,...CF_EDIT].filter(k=>!head.includes(k));
+  return { rows:out, missing };
+}
+
+function ChapterFundsImport({funds,setFunds,securityLive}){
+  const [meta,setMeta]=useState(null); const [preview,setPreview]=useState(null); const [err,setErr]=useState(""); const fileRef=useRef();
+  useEffect(()=>{ (async()=>{ setMeta((await sget(KEYS.meta))||{}); })(); },[]);
+  const applied=(meta?.appliedPatches||[]).includes(CF_PATCH_ID);
+  const hasRows=(funds?.rows||[]).length>0;
+  if(!meta || (applied && hasRows && !preview)) return null;
+  const onFile=(f)=>{ const rd=new FileReader(); rd.onload=()=>{ const res=parseChapterCSV(String(rd.result||""), securityLive===true); if(res.error){ setErr(res.error); setPreview(null); } else { setErr(""); setPreview({...res, name:f.name}); } }; rd.readAsText(f); };
+  const apply=async()=>{
+    /* Re-import keeps anything already typed into the editable columns. */
+    const old=Object.fromEntries((funds?.rows||[]).map(r=>[r.chapter.toLowerCase(),r]));
+    const rows=preview.rows.map(r=>{ const o=old[r.chapter.toLowerCase()]; if(!o) return r; const keep={}; CF_EDIT.forEach(k=>{ if(o[k]!==null&&o[k]!==undefined&&o[k]!==""&&o[k]!=="Not started"&&o[k]!=="Not booked") keep[k]=o[k]; }); return {...r,...keep,id:o.id}; });
+    setFunds({ rows, importedAt:Date.now(), source:CF_SOURCE, file:preview.name }, `Imported Chapter Funds: ${rows.length} chapters from ${preview.name}`);
+    const fresh=(await sget(KEYS.meta))||{}; const m={...fresh, appliedPatches:Array.from(new Set([...(fresh.appliedPatches||[]), CF_PATCH_ID]))}; await sset(KEYS.meta,m); setMeta(m); setPreview(null);
+  };
+  const hq=preview?preview.rows.filter(r=>/hq/i.test(r.run_by)).length:0, out=preview?preview.rows.filter(cfOutstanding).length:0;
+  return <Card style={{borderColor:C.gold,background:C.goldSoft}}>
+    <div className="flex items-start justify-between gap-3 flex-wrap">
+      <div>
+        <h3 className="font-semibold" style={{fontFamily:HEAD}}>Chapter Funds import (Dec 2, 2026){preview?`: ${preview.rows.length} chapters ready`:""}</h3>
+        <p className="text-xs mt-0.5" style={{color:C.muted}}>Choose <b>Chapter_Funds_Open_Chapters.csv</b> ({CF_SOURCE}). The file is read on this computer and saved only to the Hub's admin-only data — it never goes into the code. Nothing saves until you apply. Re-importing keeps what you've typed in the editable columns.</p>
+      </div>
+      <div className="flex gap-2">
+        <button onClick={()=>fileRef.current.click()} className="px-3 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{border:`1px solid ${C.line}`,background:"#fff"}}><Upload size={14}/>{preview?"Choose a different file":"Choose CSV"}</button>
+        <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={e=>{ if(e.target.files[0]) onFile(e.target.files[0]); e.target.value=""; }}/>
+        {preview && <button onClick={apply} className="px-3 py-2 rounded-md text-sm font-semibold text-white" style={{background:C.deep}}>Apply to live data</button>}
+      </div>
+    </div>
+    {err && <div className="text-sm mt-2" style={{color:C.neg}}>{err}</div>}
+    {securityLive===false && <div className="text-xs mt-2 font-semibold" style={{color:C.neg}}>Sign-in security isn't live yet (Hub data is still readable without a sign-in), so balance and grant amounts are left out of this import. Run the Dec 2026 SQL, then re-import to add them.</div>}
+    {preview && <ul className="mt-3 text-sm space-y-0.5">
+      <li>• <b>{preview.rows.length}</b> chapters/colonies · <b>{hq}</b> HQ-run · <b>{out}</b> with agreement outstanding</li>
+      <li>• Delegate allotment auto-calculated from Jan 2027 membership (≤50 = 1, 51–99 = 2, 100+ = 3) where the file doesn't override it</li>
+      {preview.missing.length>0 && <li style={{color:C.warn}}>• Columns not in the file (left blank): {preview.missing.join(", ")}</li>}
+    </ul>}
+  </Card>;
+}
+
+function ChapterFunds({funds,setFunds}){
+  const rows=funds?.rows||[];
+  const [runBy,setRunBy]=useState("All"); const [gs,setGs]=useState("All"); const [outOnly,setOutOnly]=useState(false); const [regOnly,setRegOnly]=useState(false); const [q,setQ]=useState("");
+  const [securityLive,setSecurityLive]=useState(null);
+  useEffect(()=>{ anonCanRead(KEYS.exp).then(exposed=>setSecurityLive(!exposed)); },[]);
+  const patch=(id,f,v)=> setFunds({...funds, rows:rows.map(r=>r.id===id?{...r,[f]:v}:r)});
+  const filtered=rows.filter(r=>(runBy==="All"||new RegExp(runBy,"i").test(r.run_by||""))&&(gs==="All"||r.grant_request_status===gs)&&(!outOnly||cfOutstanding(r))&&(!regOnly||(r.delegates_registered||0)>0)
+    &&(!q||(r.chapter+" "+r.institution).toLowerCase().includes(q.toLowerCase())));
+  const sum=(list,f)=>list.reduce((a,r)=>a+(Number(f(r))||0),0);
+  const hqNeeding=rows.filter(r=>/hq/i.test(r.run_by||"")&&!["Requested","Approved","Paid"].includes(r.grant_request_status)).length;
+  const exportCSV=()=>{ const cols=[...CF_RO,...CF_EDIT]; const lines=[cols.join(","),...filtered.map(r=>cols.map(c=>csvCell(c==="delegate_allotment"?cfAllot(r):r[c])).join(","))];
+    downloadFile(lines.join("\n"), `chapter_funds_${todayISO()}.csv`, "text/csv"); };
+  const moneyOff = securityLive===false;
+  const th="px-2.5 py-2 text-left text-[10px] uppercase tracking-wide whitespace-nowrap";
+  return <div className="space-y-4">
+    <SectionTitle sub="Open chapters and colonies: delegate allotment, who's registered, and whether the Chapter Leadership Fund covers travel. Admin only.">Chapter Funds</SectionTitle>
+    <ChapterFundsImport funds={funds} setFunds={setFunds} securityLive={securityLive}/>
+    {rows.length===0 ? <Card><p className="text-sm" style={{color:C.muted}}>No chapter data yet — import the CSV above.</p></Card> : <>
+    <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+      <Kpi label="Chapters" value={filtered.length} sub={filtered.length!==rows.length?`of ${rows.length}`:"open + colonies"} tone={C.teal}/>
+      <Kpi label="Delegate allotment" value={sum(filtered,cfAllot)} tone={C.nile}/>
+      <Kpi label="Delegates registered" value={sum(filtered,r=>r.delegates_registered)} sub={`${pct(sum(filtered,r=>r.delegates_registered)/Math.max(1,sum(filtered,cfAllot)))} of allotment`} tone={C.nile}/>
+      <Kpi label="Grants approved" value={moneyOff?"—":usd(sum(filtered,r=>r.grant_amount_approved))} tone={C.goldInk}/>
+      <Kpi label="HQ-run needing request" value={hqNeeding} sub={`of ${rows.filter(r=>/hq/i.test(r.run_by||"")).length} HQ-run · combined HQ request`} tone={hqNeeding?C.neg:C.pos}/>
+    </div>
+    {moneyOff && <div className="text-xs px-3 py-2 rounded-md" style={{background:"#fdf0ea",color:C.neg}}>Balance and grant amounts are locked until sign-in security is live.</div>}
+    <Card>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-md flex-1 min-w-[180px]" style={{border:`1px solid ${C.line}`}}><Search size={14} style={{color:C.muted}}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Chapter or school…" className="outline-none text-sm flex-1"/></div>
+        <Select value={runBy} onChange={setRunBy} options={["All","ACB","HQ"]} w={90}/>
+        <Select value={gs} onChange={setGs} options={["All",...GRANT_STATUSES]} w={130}/>
+        <label className="text-xs flex items-center gap-1.5"><input type="checkbox" checked={outOnly} onChange={e=>setOutOnly(e.target.checked)} style={{accentColor:C.deep}}/>Agreement outstanding</label>
+        <label className="text-xs flex items-center gap-1.5"><input type="checkbox" checked={regOnly} onChange={e=>setRegOnly(e.target.checked)} style={{accentColor:C.deep}}/>Has delegates registered</label>
+        <button onClick={exportCSV} className="ml-auto px-3 py-1.5 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{background:C.chip,color:C.teal}}><Download size={14}/>Export CSV</button>
+      </div>
+    </Card>
+    <Card pad={false}><div className="overflow-x-auto"><table className="w-full text-sm">
+      <thead><tr style={{background:C.deep,color:"#dfe9e8"}}>
+        <th className={th}>Chapter</th><th className={th}>Run by</th><th className={th}>Travel / agreement</th><th className={th}>Members Jan 27</th><th className={th}>Allot.</th><th className={th}>Reg'd</th>
+        <th className={th}>Bal. Nov 30</th><th className={th}>Avail. grants</th><th className={th}>Grant status</th><th className={th}>Approved</th><th className={th}>Flights</th><th className={th}>Notes</th></tr></thead>
+      <tbody>{filtered.map(r=>{ const auto=autoAllot(r.membership_jan2027); const overridden=r.delegate_allotment!==null&&r.delegate_allotment!==undefined&&r.delegate_allotment!=="";
+        return <tr key={r.id} style={{borderTop:`1px solid ${C.line}`}} className="align-top">
+        <td className="px-2.5 py-2 min-w-[170px]"><div className="font-semibold">{r.chapter}</div><div className="text-xs" style={{color:C.muted}}>{r.institution}{r.chapter_status&&r.chapter_status!=="Open"?` · ${r.chapter_status}`:""}</div>{r.fund_accounts&&<div className="text-[10px]" style={{color:C.muted}}>{r.fund_accounts}</div>}</td>
+        <td className="px-2.5 py-2"><Pill text={r.run_by||"—"} color={/hq/i.test(r.run_by||"")?C.nile:C.muted}/></td>
+        <td className="px-2.5 py-2 min-w-[150px] text-xs">{cfOutstanding(r)?<Pill text="Agreement outstanding" color={C.neg}/>:<span>{r.travel_available||"—"}</span>}<div className="mt-1" style={{color:C.muted}}>{r.agreement_status}</div>{r.fund_notes&&<div className="mt-0.5" style={{color:C.muted}}>{r.fund_notes}</div>}</td>
+        <td className="px-2.5 py-2"><NumCell value={r.membership_jan2027??""} onChange={v=>patch(r.id,"membership_jan2027",v)} w={56}/></td>
+        <td className="px-2.5 py-2 whitespace-nowrap"><NumCell value={cfAllot(r)} onChange={v=>patch(r.id,"delegate_allotment",v===auto?null:v)} w={40}/>{overridden&&<button onClick={()=>patch(r.id,"delegate_allotment",null)} title={`Back to auto (${auto??"—"})`} className="block text-[10px] mt-0.5 underline" style={{color:C.goldInk}}>override · reset</button>}</td>
+        <td className="px-2.5 py-2"><NumCell value={r.delegates_registered??0} onChange={v=>patch(r.id,"delegates_registered",v)} w={40}/></td>
+        <td className="px-2.5 py-2">{moneyOff?<span style={{color:C.muted}}>—</span>:<NumCell value={r.approx_balance_nov30??""} onChange={v=>patch(r.id,"approx_balance_nov30",v)} prefix="$" w={70}/>}</td>
+        <td className="px-2.5 py-2">{moneyOff?<span style={{color:C.muted}}>—</span>:<NumCell value={r.available_for_grants??""} onChange={v=>patch(r.id,"available_for_grants",v)} prefix="$" w={70}/>}</td>
+        <td className="px-2.5 py-2"><Select value={r.grant_request_status||"Not started"} onChange={v=>setFunds({...funds,rows:rows.map(x=>x.id===r.id?{...x,grant_request_status:v}:x)},`Chapter Funds: ${r.chapter} grant → ${v}`)} options={GRANT_STATUSES} w={115} color={{Approved:C.pos,Paid:C.pos,Denied:C.neg,Requested:C.warn}[r.grant_request_status]}/></td>
+        <td className="px-2.5 py-2">{moneyOff?<span style={{color:C.muted}}>—</span>:<NumCell value={r.grant_amount_approved??""} onChange={v=>patch(r.id,"grant_amount_approved",v)} prefix="$" w={70}/>}</td>
+        <td className="px-2.5 py-2"><Select value={r.flights_booked_via||"Not booked"} onChange={v=>patch(r.id,"flights_booked_via",v)} options={FLIGHT_OPTS} w={110}/></td>
+        <td className="px-2.5 py-2"><textarea value={r.notes||""} onChange={e=>patch(r.id,"notes",e.target.value)} rows={1} className="text-xs px-2 py-1 rounded-md outline-none min-w-[150px]" style={{border:`1px solid ${C.line}`}}/></td>
+      </tr>; })}</tbody>
+      <tfoot><tr style={{background:C.chip,borderTop:`2px solid ${C.line}`}} className="font-semibold">
+        <td className="px-2.5 py-2">{filtered.length} chapters</td><td/><td className="px-2.5 py-2 text-xs">{filtered.filter(cfOutstanding).length} outstanding</td>
+        <td className="px-2.5 py-2">{sum(filtered,r=>r.membership_jan2027)}</td><td className="px-2.5 py-2">{sum(filtered,cfAllot)}</td><td className="px-2.5 py-2">{sum(filtered,r=>r.delegates_registered)}</td>
+        <td className="px-2.5 py-2">{moneyOff?"—":usd(sum(filtered,r=>r.approx_balance_nov30))}</td><td className="px-2.5 py-2">{moneyOff?"—":usd(sum(filtered,r=>r.available_for_grants))}</td><td/>
+        <td className="px-2.5 py-2">{moneyOff?"—":usd(sum(filtered,r=>r.grant_amount_approved))}</td><td/><td/></tr></tfoot>
+    </table></div></Card></>}
   </div>;
 }
 
@@ -2761,13 +3244,13 @@ function GrantVsReimbursement({expenses,income,settings,grantable}){
   return <Card>
     <div className="flex items-start justify-between gap-3 flex-wrap">
       <div>
-        <h3 className="text-sm font-bold" style={{fontFamily:"Fraunces,serif"}}>Foundation grant vs. grantable spend</h3>
+        <h3 className="text-sm font-bold" style={{fontFamily:"Montserrat,sans-serif"}}>Foundation grant vs. grantable spend</h3>
         <p className="text-xs mt-0.5" style={{color:C.muted}}>Compares the grant line in Income with the grantable spend calculated from the budget tiers. Income is not changed here; update it in Income once the written grant request is set.</p>
       </div>
     </div>
     <div className="grid gap-3 mt-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))"}}>
       <OvCell label="Grant in Income" value={usd(budgeted)} sub={row?row.label:"No grant line in Income"} tone={C.nile}/>
-      <OvCell label="Calculated grantable" value={usd(g)} sub="Direct-Ed + UG-Shared × rate + time-tracked staff" tone={C.gold}/>
+      <OvCell label="Calculated grantable" value={usd(g)} sub="Direct-Ed + UG-Shared × rate + time-tracked staff" tone={C.goldInk}/>
       <OvCell label="Variance" value={(gap>=0?"+":"")+usd(gap)} sub={gap>=0?"Grantable exceeds the income line":"Income line exceeds grantable spend"} tone={C.ink}/>
     </div>
   </Card>;
@@ -2796,19 +3279,19 @@ function BudgetOverview({expenses,income,tracker,settings,setSettings,sponsors,h
       <Kpi label="Projected income" value={usd(inc.grand)} tone={C.pos}/>
       <Kpi label="Projected expense" value={usd(totalEst)} tone={C.neg}/>
       <Kpi label="Net position" value={usd(net)} sub={net>=0?"Surplus":"Shortfall"} tone={net>=0?C.pos:C.neg} accent/>
-      <Kpi label="Grantable vs. eligible pool" value={usd(grantable)} sub={`${pct(grantOfEligible)} of ${usd(eligible)} eligible · ${pct(grantOfBudget)} of total budget`} tone={C.gold}/>
+      <Kpi label="Grantable vs. eligible pool" value={usd(grantable)} sub={`${pct(grantOfEligible)} of ${usd(eligible)} eligible · ${pct(grantOfBudget)} of total budget`} tone={C.goldInk}/>
     </div>
 
     <GrantVsReimbursement expenses={expenses} income={income} settings={settings} grantable={grantable}/>
 
     <Card>
-      <h3 className="text-sm font-bold mb-1" style={{fontFamily:"Fraunces,serif"}}>Notes</h3>
+      <h3 className="text-sm font-bold mb-1" style={{fontFamily:"Montserrat,sans-serif"}}>Notes</h3>
       <textarea value={note} onChange={e=>setSettings&&setSettings({...realSettings(settings),overviewNote:e.target.value})} rows={3} className="w-full px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`,background:"#fafafa"}}/>
     </Card>
 
     <div className="grid gap-4" style={{gridTemplateColumns:"repeat(auto-fit,minmax(320px,1fr))"}}>
       <Card>
-        <h3 className="text-sm font-bold mb-1" style={{fontFamily:"Fraunces,serif"}}>Income vs. expense</h3>
+        <h3 className="text-sm font-bold mb-1" style={{fontFamily:"Montserrat,sans-serif"}}>Income vs. expense</h3>
         <p className="text-xs mb-3" style={{color:C.muted}}>Projected totals. The gap is your net {net>=0?"surplus":"shortfall"} of <b style={{color:net>=0?C.pos:C.neg}}>{usd(Math.abs(net))}</b>.</p>
         <ResponsiveContainer width="100%" height={210}>
           <BarChart data={incExp} margin={{top:6,right:8,left:8,bottom:0}}>
@@ -2822,7 +3305,7 @@ function BudgetOverview({expenses,income,tracker,settings,setSettings,sponsors,h
         </ResponsiveContainer>
       </Card>
       <Card>
-        <h3 className="text-sm font-bold mb-1" style={{fontFamily:"Fraunces,serif"}}>Expense by category</h3>
+        <h3 className="text-sm font-bold mb-1" style={{fontFamily:"Montserrat,sans-serif"}}>Expense by category</h3>
         <p className="text-xs mb-3" style={{color:C.muted}}>Where the projected budget concentrates.</p>
         <ResponsiveContainer width="100%" height={210}>
           <BarChart data={byCat} layout="vertical" margin={{top:0,right:12,left:8,bottom:0}}>
@@ -2836,7 +3319,7 @@ function BudgetOverview({expenses,income,tracker,settings,setSettings,sponsors,h
     </div>
 
     <Card pad={false}>
-      <Bar2 title="Actuals — tracking against projections" right={`${usd(actualSpend)} logged`} action={<button onClick={()=>go&&go("tracker")} className="text-xs flex items-center gap-1 font-semibold" style={{color:C.gold}}>Open tracker<ExternalLink size={12}/></button>}/>
+      <Bar2 title="Actuals — tracking against projections" right={`${usd(actualSpend)} logged`} action={<button onClick={()=>go&&go("tracker")} className="text-xs flex items-center gap-1 font-semibold" style={{color:C.goldInk}}>Open tracker<ExternalLink size={12}/></button>}/>
       <div className="grid gap-px p-px" style={{gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",background:C.line}}>
         <OvCell label="Income to date" value={usd(inc.actualIncome)} sub={`of ${usd(inc.grand)} projected`} bar={inc.grand>0?inc.actualIncome/inc.grand:0} tone={C.pos}/>
         <OvCell label="Spend to date" value={usd(actualSpend)} sub={`of ${usd(totalEst)} budgeted`} bar={totalEst>0?actualSpend/totalEst:0} tone={C.neg}/>
@@ -2849,7 +3332,7 @@ function BudgetOverview({expenses,income,tracker,settings,setSettings,sponsors,h
 }
 function OvCell({label,value,sub,bar,tone}){ return <div className="px-4 py-3" style={{background:C.card}}>
   <div className="text-[11px] font-semibold uppercase tracking-wide" style={{color:C.muted}}>{label}</div>
-  <div style={{fontFamily:"Fraunces,serif",fontWeight:700,color:tone}} className="text-2xl leading-tight mt-0.5">{value}</div>
+  <div style={{fontFamily:"Montserrat,sans-serif",fontWeight:700,color:tone}} className="text-2xl leading-tight mt-0.5">{value}</div>
   {sub&&<div className="text-[11px] mt-0.5" style={{color:C.muted}}>{sub}</div>}
   {bar!==undefined&&<div className="mt-2 h-1.5 rounded-full overflow-hidden" style={{background:C.chip}}><div style={{width:`${Math.min(100,Math.max(0,bar*100))}%`,height:"100%",background:tone}}/></div>}
 </div>; }
@@ -2885,8 +3368,8 @@ function Budget({expenses,setExpenses,settings,setSettings,editor,tracker}){
         <Field label="Variance flag %"><NumCell value={Math.round(settings.varianceThreshold*100)} onChange={v=>setSettings({...realSettings(settings),varianceThreshold:(v||0)/100})} w={64}/></Field>
         <Field label="Grant pool"><NumCell value={settings.grantPool} onChange={v=>setSettings({...realSettings(settings),grantPool:v})} prefix="$" w={110}/></Field>
         <div className="ml-auto text-right"><div className="text-xs" style={{color:C.muted}}>Filtered estimate</div>
-          <div style={{fontFamily:"Fraunces,serif",fontWeight:700,color:C.deep}} className="text-2xl">{usd(totalEst)}</div>
-          <div className="text-xs" style={{color:C.gold}}>{usd(totalStudent)} students · {usd(totalGrant)} grantable of {usd(totalEligible)} eligible</div></div>
+          <div style={{fontFamily:"Montserrat,sans-serif",fontWeight:700,color:C.deep}} className="text-2xl">{usd(totalEst)}</div>
+          <div className="text-xs" style={{color:C.goldInk}}>{usd(totalStudent)} students · {usd(totalGrant)} grantable of {usd(totalEligible)} eligible</div></div>
       </div>
     </Card>
     <div className="flex flex-wrap items-center gap-3">
@@ -2900,7 +3383,7 @@ function Budget({expenses,setExpenses,settings,setSettings,editor,tracker}){
       return <Card key={cat} pad={false}>
         <div className="flex items-center justify-between px-4 py-3" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}>
           <h3 className="text-white font-semibold text-sm">{cat}</h3>
-          <div className="flex items-center gap-3">{act>0 && <span className="text-[11px] font-semibold" style={{color:over?"#f0a58c":(used>=settings.varianceThreshold?C.gold:"#9fc3b8")}}>{pct(used)} used</span>}<span style={{color:C.gold}} className="font-semibold text-sm">{usd(sub)}</span></div>
+          <div className="flex items-center gap-3">{act>0 && <span className="text-[11px] font-semibold" style={{color:over?"#f0a58c":(used>=settings.varianceThreshold?C.gold:"#a9c3c1")}}>{pct(used)} used</span>}<span style={{color:C.gold}} className="font-semibold text-sm">{usd(sub)}</span></div>
         </div>
         <div className="overflow-x-auto"><table className="w-full text-sm" style={{borderCollapse:"collapse"}}>
           <thead><tr style={{color:C.muted}} className="text-[11px] uppercase tracking-wide">{["Line item","Serves","Pays","Qty","Unit","Estimate","Actual ⤵ tracker","Remaining","Grant","Approval","To students",""].map((h,i)=><th key={i} className="text-left font-semibold px-3 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
@@ -2918,9 +3401,9 @@ function Budget({expenses,setExpenses,settings,setSettings,editor,tracker}){
               <td className="px-3 py-2 font-semibold" style={{color:rem<0?C.neg:C.ink}}>{usd(rem)}</td>
               <td className="px-3 py-2"><Select value={grantTier(r)} onChange={v=>setExpenses(expenses.map(x=>x.id===r.id?{...x,...tierPatch(v)}:x))} options={GRANT_TIERS} w={128} color={TIER_COLOR[grantTier(r)]}/>
                 {r.staffTime&&<label className="flex items-center gap-1 text-[10px] mt-1 cursor-pointer" style={{color:r.timeTracked?C.pos:C.warn}} title="Staff time counts only with daily time records"><input type="checkbox" checked={!!r.timeTracked} onChange={e=>patch(r.id,"timeTracked",e.target.checked)} style={{accentColor:C.pos}}/>time-tracked</label>}
-                {grantTier(r)!=="Non-grantable"&&<div className="text-[10px]" style={{color:C.gold}}>{grantCounts(r)?usd(grantDollars(r,settings)):"needs time records"}</div>}</td>
+                {grantTier(r)!=="Non-grantable"&&<div className="text-[10px]" style={{color:C.goldInk}}>{grantCounts(r)?usd(grantDollars(r,settings)):"needs time records"}</div>}</td>
               <td className="px-3 py-2"><Select value={r.approval} onChange={v=>setApproval(r,v)} options={APPROVAL} w={108} color={APPROVAL_COLOR[r.approval]}/>{r.approver&&<div className="text-[10px]" style={{color:C.muted}}>by {r.approver}</div>}</td>
-              <td className="px-3 py-2" style={{color:C.gold}}>{ss>0?usd(ss):"—"}</td>
+              <td className="px-3 py-2" style={{color:C.goldInk}}>{ss>0?usd(ss):"—"}</td>
               <td className="px-2 py-2"><div className="flex items-center gap-1"><button onClick={()=>dupRow(r)} title="Duplicate" style={{color:C.muted}}><Copy size={14}/></button><button onClick={()=>delRow(r)} title="Delete" style={{color:C.muted}}><Trash2 size={15}/></button></div></td>
             </tr>; })}</tbody>
         </table></div>
@@ -2950,7 +3433,7 @@ function Tracker({tracker,setTracker,expenses,settings}){
   return <div className="space-y-5">
     <SectionTitle sub="Log every committed cost, then tag it to a budget line so it rolls up into that line's Actual on the Budget tab. Grant amount follows the tagged budget line’s grant tier and undergrad share.">Expense Tracker</SectionTitle>
     <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
-      <Kpi label="Logged spend" value={usd(spent)} tone={C.deep}/><Kpi label="Entries" value={filtered.length} tone={C.nile}/><Kpi label="Grant-eligible $" value={usd(grantAmt)} tone={C.gold}/><Kpi label="Untagged to a line" value={untagged} sub={untagged?"won't roll into Budget":"all tagged"} tone={untagged?C.warn:C.pos}/>
+      <Kpi label="Logged spend" value={usd(spent)} tone={C.deep}/><Kpi label="Entries" value={filtered.length} tone={C.nile}/><Kpi label="Grant-eligible $" value={usd(grantAmt)} tone={C.goldInk}/><Kpi label="Untagged to a line" value={untagged} sub={untagged?"won't roll into Budget":"all tagged"} tone={untagged?C.warn:C.pos}/>
     </div>
     <div className="flex flex-wrap items-center gap-3">
       <div className="flex items-center gap-2 px-3 py-2 rounded-md" style={{background:"#fff",border:`1px solid ${C.line}`}}><Search size={15} style={{color:C.muted}}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search vendor, item, account…" className="outline-none text-sm" style={{width:220}}/></div>
@@ -2960,7 +3443,7 @@ function Tracker({tracker,setTracker,expenses,settings}){
     </div>
     <Card pad={false} style={{overflow:"hidden"}}>
       <div className="overflow-x-auto"><table className="text-sm" style={{borderCollapse:"collapse",minWidth:2120}}>
-        <thead><tr style={{background:C.deep,color:"#cfe0da"}} className="text-[11px] uppercase tracking-wide">{TRK_COLS.map(c=><th key={c[0]} className="text-left font-semibold px-3 py-2 whitespace-nowrap">{c[1]}</th>)}<th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Budget Line ⤴</th><th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Grant $</th><th></th></tr></thead>
+        <thead><tr style={{background:C.deep,color:"#dfe9e8"}} className="text-[11px] uppercase tracking-wide">{TRK_COLS.map(c=><th key={c[0]} className="text-left font-semibold px-3 py-2 whitespace-nowrap">{c[1]}</th>)}<th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Budget Line ⤴</th><th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Grant $</th><th></th></tr></thead>
         <tbody>
           {filtered.length===0 && <tr><td colSpan={TRK_COLS.length+3} className="px-4 py-10 text-center" style={{color:C.muted}}>No expenses logged yet. Add your first committed cost to start tracking.</td></tr>}
           {filtered.map(r=><tr key={r.id} style={{borderBottom:`1px solid ${C.line}`}}>
@@ -2977,7 +3460,7 @@ function Tracker({tracker,setTracker,expenses,settings}){
                 {Object.entries(byCat).map(([cat,rows])=><optgroup key={cat} label={cat}>{rows.map(e=><option key={e.id} value={e.id}>{e.item}</option>)}</optgroup>)}
               </select>
             </td>
-            <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{color:C.gold}}>{trkGrant(r)>0?usd(trkGrant(r)):"—"}</td>
+            <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{color:C.goldInk}}>{trkGrant(r)>0?usd(trkGrant(r)):"—"}</td>
             <td className="px-2 py-2"><button onClick={()=>del(r)} style={{color:C.muted}}><Trash2 size={15}/></button></td>
           </tr>)}
         </tbody>
@@ -3008,14 +3491,14 @@ function Income({income,setIncome,sponsors,setSponsors,headcount}){
     <SectionTitle sub="This tab drives everything. Registration quantities below set your total headcount — which every per-head expense and the student-attribution math reads from.">Income</SectionTitle>
 
     <div className="flex flex-wrap items-center gap-5 px-5 py-4 rounded-xl" style={{background:C.deep,color:"#fff"}}>
-      <div className="flex items-center gap-2"><Users size={20} style={{color:C.gold}}/><div><div style={{fontFamily:"Fraunces,serif",fontWeight:700}} className="text-2xl leading-none">{hc.total}</div><div className="text-[11px]" style={{color:"#9fc3b8"}}>total attendees expected</div></div></div>
-      <div className="h-9 w-px" style={{background:"#1b4a42"}}/>
+      <div className="flex items-center gap-2"><Users size={20} style={{color:C.gold}}/><div><div style={{fontFamily:"Montserrat,sans-serif",fontWeight:700}} className="text-2xl leading-none">{hc.total}</div><div className="text-[11px]" style={{color:"#a9c3c1"}}>total attendees expected</div></div></div>
+      <div className="h-9 w-px" style={{background:"#2f5753"}}/>
       <HcChip label="Undergrad" v={hc.undergrad} a={hc.actualUndergrad}/><HcChip label="Alumni" v={hc.alumni} a={hc.actualAlumni}/><HcChip label="Guests" v={hc.guest} a={hc.actualGuest}/><HcChip label="Discounted" v={hc.disc}/>
-      <div className="ml-auto text-right"><div className="text-[11px]" style={{color:"#9fc3b8"}}>Registered so far</div><div style={{fontFamily:"Fraunces,serif",fontWeight:700,color:C.gold}} className="text-xl">{hc.actual}</div></div>
+      <div className="ml-auto text-right"><div className="text-[11px]" style={{color:"#a9c3c1"}}>Registered so far</div><div style={{fontFamily:"Montserrat,sans-serif",fontWeight:700,color:C.gold}} className="text-xl">{hc.actual}</div></div>
     </div>
 
     <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(165px,1fr))"}}>
-      <Kpi label="Projected income" value={usd(grand)} tone={C.pos} accent/><Kpi label="Registration" value={usd(regTotal)} tone={C.deep}/><Kpi label="Sponsorship committed" value={usd(sponCommitted)} sub={usd(sponPaid)+" paid"} tone={C.gold}/><Kpi label="Add-ons + items surplus" value={usd(addonSurplus+itemSurplus)} tone={C.nile}/>
+      <Kpi label="Projected income" value={usd(grand)} tone={C.pos} accent/><Kpi label="Registration" value={usd(regTotal)} tone={C.deep}/><Kpi label="Sponsorship committed" value={usd(sponCommitted)} sub={usd(sponPaid)+" paid"} tone={C.goldInk}/><Kpi label="Add-ons + items surplus" value={usd(addonSurplus+itemSurplus)} tone={C.nile}/>
     </div>
 
     <Card pad={false}>
@@ -3036,7 +3519,7 @@ function Income({income,setIncome,sponsors,setSponsors,headcount}){
     </Card>
 
     <Card pad={false}>
-      <Bar2 title="Sponsorship pipeline" right={`${usd(sponCommitted)} committed · ${usd(sponPipeline)} pipeline`} action={<button onClick={sAdd} className="text-xs flex items-center gap-1 font-semibold" style={{color:C.gold}}><Plus size={13}/>Add sponsor</button>}/>
+      <Bar2 title="Sponsorship pipeline" right={`${usd(sponCommitted)} committed · ${usd(sponPipeline)} pipeline`} action={<button onClick={sAdd} className="text-xs flex items-center gap-1 font-semibold" style={{color:C.goldInk}}><Plus size={13}/>Add sponsor</button>}/>
       <div className="flex gap-2 px-4 pt-3 flex-wrap">{SPONSOR_STAGES.map(st=>{ const tot=sponsors.filter(s=>s.stage===st).reduce((a,s)=>a+(s.amount||0),0); const ct=sponsors.filter(s=>s.stage===st).length;
         return <div key={st} className="px-3 py-2 rounded-lg text-center" style={{background:STAGE_COLOR[st]+"18",minWidth:96}}><div className="text-[10px] font-semibold uppercase" style={{color:STAGE_COLOR[st]}}>{st}</div><div className="font-semibold text-sm">{usd(tot)}</div><div className="text-[10px]" style={{color:C.muted}}>{ct} sponsor{ct!==1?"s":""}</div></div>; })}</div>
       <div className="overflow-x-auto mt-2"><table className="w-full text-sm"><thead><tr style={{color:C.muted}} className="text-[11px] uppercase">{["Sponsor","Tier","Amount","Stage","Contact","Note",""].map((h,i)=><th key={i} className="text-left font-semibold px-3 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
@@ -3096,8 +3579,8 @@ function Income({income,setIncome,sponsors,setSponsors,headcount}){
     </Card>
   </div>;
 }
-function HcChip({label,v,a}){ return <div className="text-center"><div className="text-[10px] uppercase tracking-wide" style={{color:"#9fc3b8"}}>{label}</div><div className="font-semibold text-white">{v}{a!==undefined&&<span className="text-[11px]" style={{color:C.gold}}> / {a}</span>}</div></div>; }
-function Bar2({title,right,action}){ return <div className="flex items-center justify-between px-4 py-3 flex-wrap gap-2" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Fraunces,serif"}}>{title}</h3><div className="flex items-center gap-4"><span style={{color:C.gold}} className="font-semibold text-sm">{right}</span>{action}</div></div>; }
+function HcChip({label,v,a}){ return <div className="text-center"><div className="text-[10px] uppercase tracking-wide" style={{color:"#a9c3c1"}}>{label}</div><div className="font-semibold text-white">{v}{a!==undefined&&<span className="text-[11px]" style={{color:C.gold}}> / {a}</span>}</div></div>; }
+function Bar2({title,right,action}){ return <div className="flex items-center justify-between px-4 py-3 flex-wrap gap-2" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>{title}</h3><div className="flex items-center gap-4"><span style={{color:C.gold}} className="font-semibold text-sm">{right}</span>{action}</div></div>; }
 
 function CashFlow({expenses,income,settings,tracker,sponsors}){
   const MONTHS=["2026-12","2027-01","2027-02","2027-03","2027-04","2027-05","2027-06","2027-07","2027-08","2027-09"];
@@ -3150,7 +3633,7 @@ function CashFlow({expenses,income,settings,tracker,sponsors}){
     <SectionTitle sub="Projected cash in vs. out by month with a running balance. Timing is automated — hotel spend on the JW deposit schedule (5K signing · 50K Feb/Apr/Jun · balance at settlement), registration across its window, everything else by category. Actuals auto-pull from the Expense Tracker and income actuals. Starting balance assumed $0.">Cash Flow Projection</SectionTitle>
     <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))"}}>
       <Kpi label="Projected cash in" value={usd(totIn)} sub={usd(totInA)+" actual to date"} tone={C.nile}/>
-      <Kpi label="Projected cash out" value={usd(totOut)} sub={usd(totOutA)+" actual to date"} tone={C.gold}/>
+      <Kpi label="Projected cash out" value={usd(totOut)} sub={usd(totOutA)+" actual to date"} tone={C.goldInk}/>
       <Kpi label="Ending balance" value={usd(end)} tone={end>=0?C.pos:C.neg} accent/>
       <Kpi label="Lowest point" value={usd(low.bal)} sub={low.label} tone={low.bal>=0?C.deep:C.neg}/>
     </div>
@@ -3168,7 +3651,7 @@ function CashFlow({expenses,income,settings,tracker,sponsors}){
       </div>
     </Card>
     <Card pad={false}>
-      <div className="px-4 py-3" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Fraunces,serif"}}>Monthly cash flow</h3></div>
+      <div className="px-4 py-3" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Monthly cash flow</h3></div>
       <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr style={{color:C.muted}} className="text-[11px] uppercase">{["Month","Cash in","Cash out","Net","Running balance","Actual in","Actual out"].map((h,i)=><th key={i} className="text-left font-semibold px-3 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
         <tbody>{rows.map(r=><tr key={r.m} style={{borderBottom:`1px solid ${C.line}`,background:r.m===low.m?C.goldSoft:"transparent"}}>
           <td className="px-3 py-2 font-medium">{r.label}</td>
@@ -3202,7 +3685,7 @@ function Housing({expenses,income,settings,tracker}){
     {/* ===== Housing Corp reimbursement reconciliation (mirrors Foundation) ===== */}
     <SectionTitle sub="Everything tagged “Housing” as the paying entity (Housing Corp), netted against the Housing reimbursement budgeted in Income. Paid amounts roll up from Expense Tracker entries tagged to each line.">Housing Corp Reimbursement Reconciliation</SectionTitle>
     <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))"}}>
-      <Kpi label="Housing obligation" value={usd(obligation)} sub="Housing-tagged expense" tone={C.gold}/>
+      <Kpi label="Housing obligation" value={usd(obligation)} sub="Housing-tagged expense" tone={C.goldInk}/>
       <Kpi label="Reimbursement budgeted" value={usd(reimb)} sub={usd(reimbActual)+" received"} tone={C.nile}/>
       <Kpi label="Coverage variance" value={usd(variance)} tone={variance>=0?C.pos:C.neg} accent/>
       <Kpi label="Actually paid out" value={usd(paid)} sub={pct(obligation?paid/obligation:0)+" of obligation"} tone={C.deep}/>
@@ -3211,7 +3694,7 @@ function Housing({expenses,income,settings,tracker}){
       {variance>=0 ? <><ShieldCheck size={16}/>Reimbursement budget covers the Housing obligation with {usd(variance)} of headroom.</> : <><AlertTriangle size={16}/>The Fraternity is fronting {usd(-variance)} more than the Housing reimbursement covers. Confirm the gap with Housing Corp.</>}
     </div>
     <Card pad={false}>
-      <div className="px-4 py-3" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Fraunces,serif"}}>Housing-paid line items</h3></div>
+      <div className="px-4 py-3" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Housing-paid line items</h3></div>
       <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr style={{color:C.muted}} className="text-[11px] uppercase">{["Category","Line item","Estimate","Actual","Status"].map((h,i)=><th key={i} className="text-left font-semibold px-3 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
         <tbody>{hLines.map(r=>{ const eff=effEstimated(r,settings); const a=la(r); const st=a>=eff&&eff>0?"Settled":(a>0?"Partial":"Outstanding");
           return <tr key={r.id} style={{borderBottom:`1px solid ${C.line}`}}><td className="px-3 py-2" style={{color:C.muted}}>{r.category.slice(0,28)}</td><td className="px-3 py-2 font-medium">{r.item}</td><td className="px-3 py-2">{usd(eff)}</td><td className="px-3 py-2">{a>0?usd(a):"—"}</td><td className="px-3 py-2"><Pill text={st} color={st==="Settled"?C.pos:(st==="Partial"?C.warn:C.muted)}/></td></tr>; })}
@@ -3235,14 +3718,14 @@ function Foundation({expenses,income,settings,tracker}){
   return <div className="space-y-5">
     <SectionTitle sub="Everything tagged “Foundation” as the paying entity, netted against the Foundation reimbursement budgeted in Income. Paid amounts roll up from Expense Tracker entries tagged to each line.">Foundation Reimbursement Reconciliation</SectionTitle>
     <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))"}}>
-      <Kpi label="Foundation obligation" value={usd(obligation)} sub="Foundation-tagged expense" tone={C.gold}/><Kpi label="Reimbursement budgeted" value={usd(reimb)} sub={usd(reimbActual)+" received"} tone={C.nile}/><Kpi label="Coverage variance" value={usd(variance)} tone={variance>=0?C.pos:C.neg} accent/><Kpi label="Actually paid out" value={usd(paid)} sub={pct(obligation?paid/obligation:0)+" of obligation"} tone={C.deep}/>
+      <Kpi label="Foundation obligation" value={usd(obligation)} sub="Foundation-tagged expense" tone={C.goldInk}/><Kpi label="Reimbursement budgeted" value={usd(reimb)} sub={usd(reimbActual)+" received"} tone={C.nile}/><Kpi label="Coverage variance" value={usd(variance)} tone={variance>=0?C.pos:C.neg} accent/><Kpi label="Actually paid out" value={usd(paid)} sub={pct(obligation?paid/obligation:0)+" of obligation"} tone={C.deep}/>
     </div>
     <div className="flex items-center gap-2 text-sm px-4 py-3 rounded-lg" style={{background:variance>=0?C.goldSoft:"#fdf3ef",color:variance>=0?C.warn:C.neg}}>
       {variance>=0 ? <><ShieldCheck size={16}/>Reimbursement budget covers the Foundation obligation with {usd(variance)} of headroom.</> : <><AlertTriangle size={16}/>The Fraternity is fronting {usd(-variance)} more than the Foundation reimbursement covers. Confirm the gap with the Foundation.</>}
     </div>
     <GrantVsReimbursement expenses={expenses} income={income} settings={settings}/>
     <Card pad={false}>
-      <div className="px-4 py-3" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Fraunces,serif"}}>Foundation-paid line items</h3></div>
+      <div className="px-4 py-3" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Foundation-paid line items</h3></div>
       <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr style={{color:C.muted}} className="text-[11px] uppercase">{["Category","Line item","Estimate","Actual","Status"].map((h,i)=><th key={i} className="text-left font-semibold px-3 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
         <tbody>{fLines.map(r=>{ const eff=effEstimated(r,settings); const a=la(r); const st=a>=eff&&eff>0?"Settled":(a>0?"Partial":"Outstanding");
           return <tr key={r.id} style={{borderBottom:`1px solid ${C.line}`}}><td className="px-3 py-2" style={{color:C.muted}}>{r.category.slice(0,28)}</td><td className="px-3 py-2 font-medium">{r.item}</td><td className="px-3 py-2">{usd(eff)}</td><td className="px-3 py-2">{a>0?usd(a):"—"}</td><td className="px-3 py-2"><Pill text={st} color={st==="Settled"?C.pos:(st==="Partial"?C.warn:C.muted)}/></td></tr>; })}
@@ -3257,18 +3740,18 @@ function Foundation({expenses,income,settings,tracker}){
 function Activity({audit,expenses,setExpenses,editor}){
   const pending=expenses.filter(e=>e.approval==="Submitted");
   const decide=(r,val)=> setExpenses(expenses.map(x=>x.id===r.id?{...x,approval:val,approver:editor||"Team member"}:x), `${val} budget line “${r.item}”`);
-  const kindColor=k=>({approval:C.pos,system:C.muted,edit:C.gold}[k]||C.gold);
+  const kindColor=k=>({approval:C.pos,system:C.muted,edit:C.goldInk}[k]||C.goldInk);
   return <div className="space-y-5">
     <SectionTitle sub="Pending finance-committee approvals and a running log of every change made by the team.">Activity & Approvals</SectionTitle>
     <Card>
-      <h3 className="font-semibold mb-3 flex items-center gap-2" style={{fontFamily:"Fraunces,serif"}}><ShieldCheck size={18} style={{color:C.gold}}/>Pending approvals {pending.length>0&&<Pill text={pending.length+" waiting"} color={C.warn}/>}</h3>
+      <h3 className="font-semibold mb-3 flex items-center gap-2" style={{fontFamily:"Montserrat,sans-serif"}}><ShieldCheck size={18} style={{color:C.goldInk}}/>Pending approvals {pending.length>0&&<Pill text={pending.length+" waiting"} color={C.warn}/>}</h3>
       {pending.length===0 ? <p className="text-sm" style={{color:C.muted}}>Nothing awaiting sign-off. Submit a budget line for approval from the Budget tab.</p> :
         <div className="space-y-2">{pending.map(r=><div key={r.id} className="flex items-center justify-between gap-3 px-3 py-2 rounded-lg" style={{background:C.paper}}>
           <div><div className="font-medium text-sm">{r.item}</div><div className="text-xs" style={{color:C.muted}}>{r.category.slice(0,30)} · {usd(rowEstimated(r))}</div></div>
           <div className="flex gap-2"><button onClick={()=>decide(r,"Approved")} className="px-3 py-1.5 rounded-md text-white text-xs font-semibold" style={{background:C.pos}}>Approve</button><button onClick={()=>decide(r,"Rejected")} className="px-3 py-1.5 rounded-md text-xs font-semibold" style={{background:C.chip,color:C.neg}}>Reject</button></div></div>)}</div>}
     </Card>
     <Card>
-      <h3 className="font-semibold mb-3 flex items-center gap-2" style={{fontFamily:"Fraunces,serif"}}><History size={18} style={{color:C.nile}}/>Audit trail</h3>
+      <h3 className="font-semibold mb-3 flex items-center gap-2" style={{fontFamily:"Montserrat,sans-serif"}}><History size={18} style={{color:C.nile}}/>Audit trail</h3>
       {audit.length===0 ? <p className="text-sm" style={{color:C.muted}}>No activity logged yet. Changes will appear here with who made them and when.</p> :
         <div className="space-y-0">{audit.map((a,i)=><div key={a.id} className="flex items-start gap-3 py-2" style={{borderBottom:i<audit.length-1?`1px solid ${C.line}`:"none"}}>
           <span style={{width:8,height:8,borderRadius:4,background:kindColor(a.kind),marginTop:6,flexShrink:0}}/><div className="flex-1"><div className="text-sm">{a.summary}</div><div className="text-[11px]" style={{color:C.muted}}>{a.editor} · {tstr(a.ts)}</div></div></div>)}</div>}
@@ -3283,33 +3766,257 @@ function Activity({audit,expenses,setExpenses,editor}){
    the team password (Andrew only), via a modal rather than a full-page gate. */
 function injectFonts(){ if(document.getElementById("dsp-fonts")) return;
   const l=document.createElement("link"); l.id="dsp-fonts"; l.rel="stylesheet";
-  l.href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap";
+  l.href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap";
   document.head.appendChild(l); }
-function AdminLoginModal({onClose,onSuccess}){
-  const [pw,setPw]=useState(""); const [err,setErr]=useState(""); const [busy,setBusy]=useState(false);
-  const submit=async()=>{ if(!pw)return; setBusy(true); setErr("");
-    const { error } = await signInWithPassword(pw);
-    setBusy(false);
-    if(error){ setErr("That password didn't work. Try again."); return; }
-    onSuccess(); };
-  return <div className="fixed inset-0 flex items-center justify-center px-4 py-8" style={{background:"#00000066",zIndex:60}}>
-    <div style={{background:C.card,borderRadius:16,maxWidth:380}} className="w-full p-7">
-      <div className="flex items-center justify-between mb-1"><div style={{color:C.gold,letterSpacing:".2em"}} className="text-[11px] font-semibold">ADMIN PORTAL</div><button onClick={onClose}><X size={18} style={{color:C.muted}}/></button></div>
-      <h1 style={{fontFamily:"Fraunces, serif",fontWeight:600}} className="text-2xl mt-1 mb-1">Enter admin password</h1>
-      <p className="text-sm mb-5" style={{color:C.muted}}>Staff view never needs this — this is just to make edits.</p>
-      <input type="password" value={pw} onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==="Enter"&&submit()} placeholder="Admin password" autoFocus className="w-full px-3 py-2 rounded-md outline-none text-sm" style={{border:`1px solid ${C.line}`}}/>
-      {err && <div className="text-xs mt-2" style={{color:C.neg}}>{err}</div>}
-      <button onClick={submit} disabled={busy} className="w-full mt-4 py-2.5 rounded-md text-white font-semibold text-sm flex items-center justify-center gap-2" style={{background:C.deep}}>{busy && <Loader2 size={15} className="animate-spin"/>}{busy?"Signing in…":"Enter"}</button>
+/* ============================== MY DAY ================================== */
+/* The staff home screen for convention week: pick your name once, then see
+   right now / up next / the rest of your day, with rooms that open the map. */
+function MyDay({me,people,blocks,schedule,vendors,goMap,go,edit}){
+  const names = useMemo(()=>people.map(p=>p.name).sort(),[people]);
+  const [person,setPerson]=useState(()=>{ const m=matchPerson(people,me); if(m) return m; try{ const s=localStorage.getItem("hub_myname"); if(s&&people.some(p=>p.name===s)) return s; }catch(e){} return ""; });
+  const choose=(n)=>{ setPerson(n); try{ localStorage.setItem("hub_myname",n); }catch(e){} };
+  const dates = useMemo(()=>convDates(schedule),[schedule]);
+  const today = todayISO(); const isLive = dates.includes(today);
+  const [day,setDay]=useState(isLive?today:(dates[0]||""));
+  const [tick,setTick]=useState(0); useEffect(()=>{ const t=setInterval(()=>setTick(x=>x+1),60000); return ()=>clearInterval(t); },[]);
+  const now = nowHHMM();
+
+  const items = useMemo(()=>{ if(!person) return [];
+    const bl = blocks.filter(b=>b.person===person && b.date===day).map(b=>({id:b.id,kind:b.kind||"duty",label:b.label||"(untitled)",start:b.start,end:b.end,rooms:(b.rooms||[]).filter(r=>String(r).trim()),src:"plan"}));
+    const labels = new Set(bl.map(b=>b.label.trim().toLowerCase()+"|"+b.start));
+    const ev = schedule.filter(e=>!e.ongoing && e.date===day && (e.assignees||[]).includes(person))
+      .filter(e=>!labels.has(e.name.trim().toLowerCase()+"|"+e.start))
+      .map(e=>({id:e.id,kind:"event",label:e.name,start:e.start,end:e.end,rooms:(e.rooms||[]).filter(r=>String(r).trim()),allDay:e.allDay,src:"event",note:e.setup}));
+    return [...bl,...ev].sort((a,b)=>timeToMin(a.start)-timeToMin(b.start));
+  },[person,day,blocks,schedule]);
+  const live = isLive && day===today;
+  const m = timeToMin(now);
+  const current = live ? items.filter(i=>!i.allDay && timeToMin(i.start)<=m && m<(i.end?timeToMin(i.end):timeToMin(i.start)+30)) : [];
+  const next = live ? items.find(i=>!i.allDay && timeToMin(i.start)>m) : null;
+  const ongoingMine = schedule.filter(e=>e.ongoing && eventOnDay(e,day) && (e.assignees||[]).includes(person));
+  const hotelNow = live ? schedule.filter(e=>!e.ongoing && e.date===today && eventAt(e,today,now)) : [];
+  const staffOffice = schedule.find(e=>/staff office/i.test(e.name));
+  const keyPeople = people.filter(p=>p.leadership && telHref(p.contact)).slice(0,5);
+  const hotelContacts = vendors.filter(v=>v.type==="Hotel" && telHref(v.phone)).slice(0,2);
+  const until=(t)=>{ const d=timeToMin(t)-m; return d<60?`in ${d} min`:`in ${Math.floor(d/60)} hr${d%60?` ${d%60} min`:""}`; };
+
+  const RoomLinks=({rooms})=> <div className="flex flex-wrap gap-1.5 mt-1.5">{rooms.map(r=> roomZones(r).length||resortSpot(r)
+    ? <button key={r} onClick={()=>goMap(r)} className="flex items-center gap-1 text-xs font-semibold px-2 py-1 rounded-full" style={{background:C.chip,color:C.nile}}><MapPin size={11}/>{r}</button>
+    : <span key={r} className="flex items-center gap-1 text-xs px-2 py-1 rounded-full" style={{background:C.chip,color:C.muted}}><MapPin size={11}/>{r}</span>)}</div>;
+  const Row=({i,hl})=> <div className="flex gap-3 py-3" style={{borderTop:`1px solid ${C.line}`}}>
+    <div className="w-[68px] flex-shrink-0 text-xs font-bold pt-0.5" style={{color:hl?C.goldInk:C.muted,fontFamily:HEAD}}>{i.allDay?"All day":fmtTime(i.start)}{i.end&&!i.allDay&&<div className="font-medium" style={{color:C.muted}}>– {fmtTime(i.end)}</div>}</div>
+    <div className="flex-1 min-w-0">
+      <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-sm" style={{color:C.ink}}>{i.label}</span><Pill text={{event:"Event",duty:"Duty",floating:"Floating"}[i.kind]||i.kind} color={BLOCK_KIND_COLOR[i.kind]||C.muted}/>{hl&&<Pill text="Now" color={C.goldInk}/>}</div>
+      {i.note && <div className="text-xs mt-0.5" style={{color:C.muted}}>Setup: {i.note}</div>}
+      {i.rooms.length>0 && <RoomLinks rooms={i.rooms}/>}
+    </div></div>;
+
+  return <div className="space-y-5">
+    <div className="flex items-end justify-between flex-wrap gap-3">
+      <div>
+        <div className="text-[11px] font-bold uppercase tracking-wide" style={{color:C.goldInk,fontFamily:HEAD}}>{live?"Today":"Convention week"}{live?` · ${fmtTime(now)}`:""}</div>
+        <h2 className="text-2xl font-extrabold leading-tight" style={{fontFamily:HEAD,color:C.teal}}>{person?`${person.split(" ")[0]}'s day`:"My Day"}</h2>
+      </div>
+      <Select value={person} onChange={choose} options={["",...names]} w={220}/>
+    </div>
+
+    {!person && <Card><p className="text-sm" style={{color:C.ink}}>Pick your name above to see where you need to be. We'll remember it on this phone.</p></Card>}
+
+    {person && <>
+      <div className="flex gap-2 overflow-x-auto pb-1">{dates.map(d=><button key={d} onClick={()=>setDay(d)} className="px-3 py-2 rounded-xl text-sm font-semibold flex-shrink-0 text-center leading-tight" style={{background:day===d?C.deep:"#fff",color:day===d?"#fff":C.teal,border:`1px solid ${day===d?C.deep:C.line}`,minWidth:64}}><div className="text-[11px] opacity-80">{fmtDateShort(d)}</div>{d===today?"Today":`Aug ${Number(d.slice(8))}`}</button>)}</div>
+
+      {live && <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl p-4" style={{background:C.deep,color:"#fff"}}>
+          <div className="text-[11px] font-bold uppercase tracking-wide" style={{color:C.gold,fontFamily:HEAD}}>Right now</div>
+          {current.length? current.map(i=><div key={i.id} className="mt-1 mb-2"><div className="text-lg font-bold leading-snug" style={{fontFamily:HEAD}}>{i.label}</div><div className="text-sm" style={{color:"#b9cdcc"}}>{fmtRange(i.start,i.end)}</div>
+            <div className="flex flex-wrap gap-1.5 mt-2">{i.rooms.map(r=><button key={r} onClick={()=>goMap(r)} className="flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-full" style={{background:C.gold,color:C.deep}}><MapPin size={11}/>{r}</button>)}</div></div>)
+            : <div className="text-lg font-bold mt-1" style={{fontFamily:HEAD}}>Nothing assigned</div>}
+        </div>
+        <div className="rounded-2xl p-4" style={{background:C.goldSoft}}>
+          <div className="text-[11px] font-bold uppercase tracking-wide" style={{color:C.goldInk,fontFamily:HEAD}}>Up next{next?` · ${until(next.start)}`:""}</div>
+          {next? <div className="mt-1"><div className="text-lg font-bold leading-snug" style={{fontFamily:HEAD,color:C.teal}}>{next.label}</div><div className="text-sm" style={{color:C.muted}}>{fmtRange(next.start,next.end)}</div>{next.rooms.length>0&&<RoomLinks rooms={next.rooms}/>}</div>
+            : <div className="text-lg font-bold mt-1" style={{fontFamily:HEAD,color:C.teal}}>You're done for today</div>}
+        </div>
+      </div>}
+
+      <Card>
+        <div className="flex items-center justify-between gap-2 flex-wrap">
+          <h3 className="font-bold" style={{fontFamily:HEAD,color:C.teal}}>{fmtDate(day)}</h3>
+          {items.length>0 && <CalendarExportMenu getBlocks={()=>items.filter(i=>!i.allDay).map(i=>({person,date:day,start:i.start,end:i.end,label:i.label,rooms:i.rooms,kind:i.kind}))} filenameBase={`${safeName(person)}_${day}`} label="Add to calendar" compact/>}
+        </div>
+        {items.length===0 && <p className="text-sm mt-2" style={{color:C.muted}}>Nothing assigned to you this day. Check with the Staff Office if that seems wrong.</p>}
+        <div className="mt-1">{items.map(i=><Row key={i.id+i.src} i={i} hl={current.includes(i)}/>)}</div>
+        {ongoingMine.length>0 && <div className="mt-3 pt-3" style={{borderTop:`1px solid ${C.line}`}}><div className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{color:C.muted}}>You also cover (open all day)</div>
+          {ongoingMine.map(e=><div key={e.id} className="text-sm py-1"><b>{e.name}</b>{(e.rooms||[]).length>0&&<RoomLinks rooms={e.rooms}/>}</div>)}</div>}
+      </Card>
+
+      {live && hotelNow.length>0 && <Card>
+        <div className="flex items-center justify-between"><h3 className="font-bold text-sm" style={{fontFamily:HEAD,color:C.teal}}>Happening in the hotel right now</h3><button onClick={()=>goMap(null)} className="text-xs font-semibold flex items-center gap-1" style={{color:C.nile}}><MapIcon size={13}/>Open map</button></div>
+        <div className="mt-2 space-y-1.5">{hotelNow.map(e=><div key={e.id} className="text-sm flex items-start justify-between gap-3"><span><b>{e.name}</b> <span style={{color:C.muted}}>· until {fmtTime(e.end)}</span></span><span className="text-xs text-right" style={{color:C.muted}}>{(e.rooms||[]).join(", ")}</span></div>)}</div>
+      </Card>}
+    </>}
+
+    <div className="grid gap-3 sm:grid-cols-2">
+      <Card>
+        <h3 className="font-bold text-sm mb-2 flex items-center gap-2" style={{fontFamily:HEAD,color:C.teal}}><Phone size={15}/>Who to call</h3>
+        {keyPeople.length===0 && hotelContacts.length===0 && <p className="text-sm" style={{color:C.muted}}>Phone numbers are in Contacts.</p>}
+        <div className="space-y-2.5">
+          {keyPeople.map(p=><div key={p.name} className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="text-sm font-semibold truncate">{p.name}</div><div className="text-xs truncate" style={{color:C.muted}}>{p.role}</div></div><a href={`tel:${telHref(p.contact)}`} className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 flex-shrink-0" style={{background:C.deep,color:"#fff"}}><Phone size={12}/>Call</a></div>)}
+          {hotelContacts.map(v=><div key={v.id} className="flex items-center justify-between gap-2"><div className="min-w-0"><div className="text-sm font-semibold truncate">{v.contact}</div><div className="text-xs truncate" style={{color:C.muted}}>Hotel · {v.category}</div></div><a href={`tel:${telHref(v.phone)}`} className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 flex-shrink-0" style={{background:C.deep,color:"#fff"}}><Phone size={12}/>Call</a></div>)}
+        </div>
+        <button onClick={()=>go("directory")} className="text-xs font-semibold mt-3 flex items-center gap-1" style={{color:C.nile}}>All contacts<ExternalLink size={11}/></button>
+      </Card>
+      <Card>
+        <h3 className="font-bold text-sm mb-2 flex items-center gap-2" style={{fontFamily:HEAD,color:C.teal}}><Info size={15}/>Good to know</h3>
+        <div className="space-y-2 text-sm">
+          <button onClick={()=>goMap(staffOffice?.rooms?.[0]||"Gold Office")} className="w-full text-left flex items-start gap-2"><span style={{color:C.goldInk}}>★</span><span><b>Staff Office</b> — {(staffOffice?.rooms||["Gold Office"]).join(", ")}, Floor 2. First aid kit, lost & found, supplies.</span></button>
+          <button onClick={()=>go("faq")} className="w-full text-left flex items-start gap-2"><HelpCircle size={15} style={{color:C.nile,flexShrink:0,marginTop:2}}/><span><b>Something came up?</b> Wi-Fi, lockouts, AV problems, medical — see the FAQ.</span></button>
+          <button onClick={()=>goMap(null)} className="w-full text-left flex items-start gap-2"><MapIcon size={15} style={{color:C.nile,flexShrink:0,marginTop:2}}/><span><b>Where is it?</b> The map shows what's in every room, by day and time.</span></button>
+        </div>
+      </Card>
+    </div>
+  </div>;
+}
+
+/* ============================== ANNOUNCEMENTS ============================ */
+function Announcements({announce,setAnnounce,edit,editor,active}){
+  const [txt,setTxt]=useState(""); const [urgent,setUrgent]=useState(false);
+  const post=()=>{ if(!txt.trim()) return; const item={id:uid("an"),text:txt.trim(),urgent,by:editor,ts:Date.now()};
+    setAnnounce({...announce,items:[item,...(announce.items||[])].slice(0,50)},`Posted an update: "${txt.trim().slice(0,60)}"`); setTxt(""); setUrgent(false); };
+  const archive=(id)=> setAnnounce({...announce,items:(announce.items||[]).map(a=>a.id===id?{...a,archived:true}:a)},"Took down an update");
+  if(!edit && active.length===0) return null;
+  return <div className="mb-5 space-y-2">
+    {active.slice(0,3).map(a=><div key={a.id} className="rounded-xl px-4 py-3 flex items-start gap-3" style={{background:a.urgent?"#fdf0ea":C.goldSoft,border:`1px solid ${a.urgent?"#f0b9a6":"#f6d3bd"}`}}>
+      <Megaphone size={17} style={{color:a.urgent?C.neg:C.goldInk,flexShrink:0,marginTop:2}}/>
+      <div className="flex-1 min-w-0"><div className="text-sm font-semibold whitespace-pre-wrap" style={{color:C.ink}}>{a.text}</div><div className="text-[11px] mt-0.5" style={{color:C.muted}}>{a.by} · {tstr(a.ts)}</div></div>
+      {edit && <button onClick={()=>archive(a.id)} title="Take down" style={{color:C.muted}}><X size={15}/></button>}
+    </div>)}
+    {edit && <div className="flex gap-2 flex-wrap items-center">
+      <input value={txt} onChange={e=>setTxt(e.target.value)} onKeyDown={e=>e.key==="Enter"&&post()} placeholder="Post an update for all staff (e.g. Banquet doors open 6:45, not 7:00)" className="flex-1 min-w-[220px] px-3 py-2 rounded-lg text-sm outline-none" style={{border:`1px solid ${C.line}`,background:"#fff"}}/>
+      <label className="text-xs flex items-center gap-1.5" style={{color:C.muted}}><input type="checkbox" checked={urgent} onChange={e=>setUrgent(e.target.checked)} style={{accentColor:C.neg}}/>Urgent</label>
+      <button onClick={post} className="px-3 py-2 rounded-lg text-sm font-semibold text-white flex items-center gap-1.5" style={{background:C.deep}}><Megaphone size={14}/>Post</button>
+    </div>}
+  </div>;
+}
+
+/* ============================== ACCESS (admin) =========================== */
+function AccessAdmin({me,people,audit}){
+  const [users,setUsers]=useState(null); const [err,setErr]=useState(""); const [busy,setBusy]=useState(false);
+  const [nu,setNu]=useState({email:"",name:"",role:"staff"}); const [bulk,setBulk]=useState("");
+  const load=async()=>{ const {users,error}=await listUsers(); if(error) setErr("Couldn't load the access list — has the Dec 2026 SQL been run?"); else { setErr(""); setUsers(users); } };
+  useEffect(()=>{ load(); },[]);
+  const save=async(u)=>{ setBusy(true); const {error}=await saveUser(u); setBusy(false); if(error) setErr(error.message||"Save failed"); else load(); };
+  const add=async()=>{ if(!/.+@.+\..+/.test(nu.email)) return setErr("Enter a valid email."); await save(nu); setNu({email:"",name:"",role:"staff"}); };
+  const addBulk=async()=>{ const rows=bulk.split(/\n+/).map(l=>l.split(/[,\t]/).map(x=>x.trim())).filter(r=>/.+@.+/.test(r[0]||r[1]||""));
+    setBusy(true); for(const r of rows){ const email=r.find(x=>/@/.test(x)); const name=r.find(x=>x&&!/@/.test(x)&&!["staff","editor","admin"].includes(x.toLowerCase()))||""; const role=(r.find(x=>["staff","editor","admin"].includes((x||"").toLowerCase()))||"staff").toLowerCase(); await saveUser({email,name,role}); }
+    setBusy(false); setBulk(""); load(); };
+  const del=async(u)=>{ if(u.email===me.email) return setErr("You can't remove yourself."); if(!window.confirm(`Remove ${u.name||u.email}? They'll lose access right away.`)) return; const {error}=await deleteUser(u.email); if(error) setErr(error.message); else load(); };
+  const counts = users ? ["admin","editor","staff"].map(r=>users.filter(u=>u.role===r&&u.active!==false).length) : [0,0,0];
+  const inp="px-2.5 py-2 rounded-md text-sm outline-none";
+  return <div className="space-y-5">
+    <SectionTitle sub="Who can sign in. Staff see everything except the budget. Editors can also change the schedule, staff plan, contacts, FAQ, map and announcements. Admins can do everything.">Access</SectionTitle>
+    {err && <div className="text-sm px-4 py-2.5 rounded-lg" style={{background:"#fdf0ea",color:C.neg}}>{err}</div>}
+    <div className="grid grid-cols-3 gap-3"><Kpi label="Admins" value={counts[0]} tone={C.teal}/><Kpi label="Editors" value={counts[1]} tone={C.nile}/><Kpi label="Staff" value={counts[2]} tone={C.goldInk}/></div>
+    <Card>
+      <h3 className="font-bold text-sm mb-3" style={{fontFamily:HEAD,color:C.teal}}>Add someone</h3>
+      <div className="flex flex-wrap gap-2">
+        <input value={nu.email} onChange={e=>setNu({...nu,email:e.target.value})} placeholder="email@deltasig.org" className={inp+" flex-1 min-w-[200px]"} style={{border:`1px solid ${C.line}`}}/>
+        <input value={nu.name} onChange={e=>setNu({...nu,name:e.target.value})} placeholder="Name (as in Contacts)" list="accessnames" className={inp+" flex-1 min-w-[180px]"} style={{border:`1px solid ${C.line}`}}/>
+        <datalist id="accessnames">{people.map(p=><option key={p.name} value={p.name}/>)}</datalist>
+        <Select value={nu.role} onChange={v=>setNu({...nu,role:v})} options={["staff","editor","admin"]} w={110}/>
+        <button onClick={add} disabled={busy} className="px-4 py-2 rounded-md text-sm font-semibold text-white" style={{background:C.deep}}>Add</button>
+      </div>
+      <p className="text-[11px] mt-2" style={{color:C.muted}}>Use the same name as their card in Contacts so My Day and the Staff Plan open on their schedule automatically.</p>
+      <details className="mt-3"><summary className="text-xs font-semibold cursor-pointer" style={{color:C.nile}}>Add a list at once</summary>
+        <textarea value={bulk} onChange={e=>setBulk(e.target.value)} rows={5} placeholder={"One per line: email, name, role\nkyle@deltasig.org, Kyle Smith, staff\nbroc710@gmail.com, Brendan O'Connor, editor"} className="w-full mt-2 text-sm px-3 py-2 rounded-md outline-none font-mono" style={{border:`1px solid ${C.line}`}}/>
+        <button onClick={addBulk} disabled={busy||!bulk.trim()} className="mt-2 px-3 py-2 rounded-md text-sm font-semibold" style={{background:C.chip,color:C.teal}}>{busy?"Adding…":"Add all"}</button></details>
+    </Card>
+    <Card pad={false}>
+      {!users ? <div className="p-5 text-sm flex items-center gap-2" style={{color:C.muted}}><Loader2 size={15} className="animate-spin"/>Loading…</div> :
+      <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr style={{background:C.chip,color:C.muted}} className="text-left text-[11px] uppercase tracking-wide"><th className="px-4 py-2.5">Name</th><th className="px-4 py-2.5">Email</th><th className="px-4 py-2.5">Role</th><th className="px-4 py-2.5">Active</th><th/></tr></thead>
+        <tbody>{users.map(u=><tr key={u.email} style={{borderTop:`1px solid ${C.line}`,opacity:u.active===false?.55:1}}>
+          <td className="px-4 py-2"><input defaultValue={u.name||""} onBlur={e=>e.target.value!==(u.name||"")&&save({...u,name:e.target.value})} className="px-2 py-1 rounded outline-none w-full min-w-[140px]" style={{border:`1px solid ${C.line}`}}/></td>
+          <td className="px-4 py-2 whitespace-nowrap" style={{color:C.muted}}>{u.email}</td>
+          <td className="px-4 py-2"><Select value={u.role} onChange={v=>save({...u,role:v})} options={["staff","editor","admin"]} w={100}/></td>
+          <td className="px-4 py-2"><input type="checkbox" checked={u.active!==false} onChange={e=>save({...u,active:e.target.checked})} style={{accentColor:C.deep}}/></td>
+          <td className="px-4 py-2 text-right"><button onClick={()=>del(u)} style={{color:C.muted}} title="Remove"><Trash2 size={14}/></button></td>
+        </tr>)}</tbody></table></div>}
+    </Card>
+  </div>;
+}
+
+/* ============================== SIGN-IN ================================== */
+function SignInScreen(){
+  const [step,setStep]=useState("email"); // email | code | password
+  const [email,setEmail]=useState(()=>{ try{ return localStorage.getItem("hub_email")||""; }catch(e){ return ""; } });
+  const [code,setCode]=useState(""); const [pw,setPw]=useState("");
+  const [busy,setBusy]=useState(false); const [err,setErr]=useState("");
+  const send=async()=>{ if(!/.+@.+\..+/.test(email)){ setErr("Enter the email you use for convention."); return; }
+    setBusy(true); setErr(""); try{ localStorage.setItem("hub_email",email.trim()); }catch(e){}
+    const { error } = await sendCode(email); setBusy(false);
+    if(error){ setErr(error.status===429?"Too many tries — wait a minute and try again.":"Couldn't send the code. Check the email and try again."); return; }
+    setStep("code"); };
+  const verify=async()=>{ if(code.trim().length<6) return; setBusy(true); setErr("");
+    const { error } = await verifyCode(email, code); setBusy(false);
+    if(error) setErr("That code didn't work. Codes expire after an hour — send a new one if needed."); };
+  const pwLogin=async()=>{ if(!pw) return; setBusy(true); setErr(""); const { error } = await signInWithPassword(pw, email||undefined); setBusy(false); if(error) setErr("That password didn't work."); };
+  const input="w-full px-3 py-3 rounded-lg outline-none text-base";
+  return <div style={{background:C.paper,minHeight:"100vh",fontFamily:BODY,color:C.ink}} className="flex items-center justify-center px-4 py-10">
+    <div className="w-full" style={{maxWidth:400}}>
+      <img src="/brand/convention-florida-2027.png" alt="Delta Sigma Phi Convention — Florida 2027" className="mx-auto mb-6" style={{height:170,width:"auto"}}/>
+      <div style={{background:C.card,border:`1px solid ${C.line}`,borderRadius:18}} className="p-6 sm:p-7 shadow-sm">
+        <div style={{color:C.goldInk,letterSpacing:".16em",fontFamily:HEAD}} className="text-[10px] font-bold">CONVENTION HUB · STAFF</div>
+        {step==="email" && <>
+          <h1 style={{fontFamily:HEAD,fontWeight:800,color:C.teal}} className="text-2xl mt-1 mb-1">Sign in</h1>
+          <p className="text-sm mb-5" style={{color:C.muted}}>We'll email you a 6-digit code. No password to remember — you'll stay signed in on this phone all week.</p>
+          <input type="email" inputMode="email" autoComplete="email" value={email} onChange={e=>setEmail(e.target.value)} onKeyDown={e=>e.key==="Enter"&&send()} placeholder="you@deltasig.org" autoFocus className={input} style={{border:`1px solid ${C.line}`}}/>
+          <button onClick={send} disabled={busy} className="w-full mt-3 py-3 rounded-lg text-white font-semibold flex items-center justify-center gap-2" style={{background:C.deep,fontFamily:HEAD}}>{busy?<Loader2 size={16} className="animate-spin"/>:<Mail size={16}/>}Email me a code</button>
+        </>}
+        {step==="code" && <>
+          <h1 style={{fontFamily:HEAD,fontWeight:800,color:C.teal}} className="text-2xl mt-1 mb-1">Check your email</h1>
+          <p className="text-sm mb-5" style={{color:C.muted}}>Enter the 6-digit code sent to <b style={{color:C.ink}}>{email}</b>. You can also just tap the link in that email.</p>
+          <input inputMode="numeric" autoComplete="one-time-code" maxLength={8} value={code} onChange={e=>setCode(e.target.value.replace(/\D/g,""))} onKeyDown={e=>e.key==="Enter"&&verify()} placeholder="123456" autoFocus className={input+" tracking-[.4em] text-center font-semibold"} style={{border:`1px solid ${C.line}`,fontFamily:HEAD}}/>
+          <button onClick={verify} disabled={busy} className="w-full mt-3 py-3 rounded-lg text-white font-semibold flex items-center justify-center gap-2" style={{background:C.deep,fontFamily:HEAD}}>{busy&&<Loader2 size={16} className="animate-spin"/>}Sign in</button>
+          <div className="flex justify-between mt-4 text-xs"><button onClick={()=>{setStep("email");setCode("");setErr("");}} className="underline" style={{color:C.muted}}>Use a different email</button><button onClick={send} className="underline" style={{color:C.muted}}>Send a new code</button></div>
+        </>}
+        {step==="password" && <>
+          <h1 style={{fontFamily:HEAD,fontWeight:800,color:C.teal}} className="text-2xl mt-1 mb-1">Admin password</h1>
+          <p className="text-sm mb-5" style={{color:C.muted}}>For the shared admin login only. Staff should use the email code.</p>
+          <input type="password" value={pw} onChange={e=>setPw(e.target.value)} onKeyDown={e=>e.key==="Enter"&&pwLogin()} placeholder="Password" autoFocus className={input} style={{border:`1px solid ${C.line}`}}/>
+          <button onClick={pwLogin} disabled={busy} className="w-full mt-3 py-3 rounded-lg text-white font-semibold flex items-center justify-center gap-2" style={{background:C.deep,fontFamily:HEAD}}>{busy&&<Loader2 size={16} className="animate-spin"/>}Sign in</button>
+          <button onClick={()=>{setStep("email");setErr("");}} className="mt-4 text-xs underline" style={{color:C.muted}}>Back to email sign-in</button>
+        </>}
+        {err && <div className="text-sm mt-3" style={{color:C.neg}}>{err}</div>}
+      </div>
+      <p className="text-center text-xs mt-5" style={{color:C.muted}}>Not on the list? Ask Andrew Thomas to add you.{step!=="password" && <> · <button onClick={()=>{setStep("password");setErr("");}} className="underline">Admin password</button></>}</p>
+    </div>
+  </div>;
+}
+function NotOnList({email,error}){
+  return <div style={{background:C.paper,minHeight:"100vh",fontFamily:BODY,color:C.ink}} className="flex items-center justify-center px-4">
+    <div className="text-center" style={{maxWidth:380}}>
+      <img src="/brand/convention-florida-2027.png" alt="" className="mx-auto mb-6" style={{height:130,width:"auto"}}/>
+      <h1 style={{fontFamily:HEAD,fontWeight:800,color:C.teal}} className="text-xl mb-2">{error?"Couldn't check your access":"You're signed in, but not on the staff list yet"}</h1>
+      <p className="text-sm mb-5" style={{color:C.muted}}>{error?"Check your connection and reload the page.":<>Ask Andrew Thomas to add <b style={{color:C.ink}}>{email}</b> in the Hub's Access tab, then reload this page.</>}</p>
+      <div className="flex justify-center gap-3"><button onClick={()=>window.location.reload()} className="px-4 py-2 rounded-lg text-sm font-semibold text-white" style={{background:C.deep}}>Reload</button><button onClick={()=>signOut()} className="px-4 py-2 rounded-lg text-sm font-semibold" style={{background:C.chip,color:C.teal}}>Sign out</button></div>
     </div></div>;
 }
 function Root(){
   const [session,setSession]=useState(undefined);
+  const [me,setMe]=useState(undefined); const [meErr,setMeErr]=useState(false);
   useEffect(()=>{ injectFonts(); let mounted=true;
-    getSession().then(s=>{ if(mounted)setSession(s); });
-    const { data:sub } = supabase.auth.onAuthStateChange((_e,s)=>setSession(s));
+    getSession().then(s=>{ if(mounted)setSession(s||null); });
+    const { data:sub } = supabase.auth.onAuthStateChange((_e,s)=>setSession(s||null));
     return ()=>{ mounted=false; sub.subscription.unsubscribe(); };
   },[]);
+  const email = session?.user?.email || "";
+  useEffect(()=>{ if(!session){ setMe(undefined); return; } let on=true; setMe(undefined); setMeErr(false);
+    getMe(email).then(({me,error})=>{ if(!on) return; if(error){ setMeErr(true); setMe(null); } else setMe(me||null); });
+    return ()=>{ on=false; }; },[email]);
   if(session===undefined) return <Splash/>;
-  return <Hub session={session}/>;
+  if(!session) return <SignInScreen/>;
+  if(me===undefined) return <Splash text="Checking your access…"/>;
+  if(!me) return <NotOnList email={email} error={meErr}/>;
+  return <Hub session={session} me={me} key={email}/>;
 }
 export default Root;
