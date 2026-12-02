@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { LayoutDashboard, Wallet, CalendarClock, HelpCircle, Map as MapIcon, Users, Search, Plus, Trash2, X, ChevronDown, MapPin, Phone, FileText, FileSpreadsheet, Upload, Image as ImageIcon, ArrowLeftRight, User, CalendarDays, Pencil, Check, Loader2, RefreshCw, Download, Copy, ExternalLink, History, ShieldCheck, AlertTriangle, Handshake, Building2, GraduationCap, Clock, Tv, Mail, MessageSquare, Megaphone, Navigation, Coffee, Info, LogOut } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie, CartesianGrid } from "recharts";
-import { supabase, sget, sset, kload, ksave, subscribeKV, anonCanRead, sendCode, verifyCode, signInWithPassword, signOut, getSession, getMe, listUsers, saveUser, deleteUser, uploadMapImage } from "./supabase.js";
+import { supabase, sget, sset, kload, ksave, subscribeKV, anonCanRead, sendCode, verifyCode, signInWithPassword, signOut, getSession, getMe, listUsers, saveUser, deleteUser, uploadMapImage, listIssues, addIssue, updateIssue, subscribeIssues, cacheSave, cacheLoad, meCacheSave, meCacheLoad } from "./supabase.js";
 import * as SchedNov5 from "./schedulePatch.js";
 import * as SchedNov10 from "./schedulePatchNov10.js";
 import * as SchedDec2 from "./schedulePatchDec2.js";
@@ -1822,6 +1822,7 @@ const KEYS = {
   vendors:"dsp_hub_vendors_v3", docs:"dsp_hub_docs_v3", faq:"dsp_hub_faq_v3", map:"dsp_hub_map_v3",
   exp:"dsp_hub_expenses_v3", inc:"dsp_hub_income_v3", tracker:"dsp_hub_tracker_v3",
   bset:"dsp_hub_budgetsettings_v3", spon:"dsp_hub_sponsors_v3", audit:"dsp_hub_audit_v3", meta:"dsp_hub_meta_v3", announce:"dsp_hub_announce_v3", cfunds:"dsp_hub_chapterfunds_v3",
+  briefing:"dsp_hub_briefing_v3", ros:"dsp_hub_ros_v3", awards:"dsp_hub_awards_v3", vips:"dsp_hub_vips_v3", shipping:"dsp_hub_shipping_v3", attendees:"dsp_hub_attendees_v3", contracts:"dsp_hub_contracts_v3", beo:"dsp_hub_beo_v3",
 };
 
 const usd = (n)=> (n<0?"-":"")+"$"+Math.abs(Math.round(n||0)).toLocaleString();
@@ -2021,10 +2022,10 @@ function CalendarExportMenu({getBlocks, filenameBase, label="Add to calendar", c
 const ROLE_RANK = { staff:0, editor:1, admin:2 };
 const ROLE_LABEL = { staff:"Staff", editor:"Editor", admin:"Admin" };
 /* Which saved keys each role loads. Budget keys are admin-only (enforced again by Supabase RLS). */
-const STAFF_PARTS = ["sched","people","blocks","vendors","docs","faq","map","announce"];
+const STAFF_PARTS = ["sched","people","blocks","vendors","docs","faq","map","announce","briefing","ros","awards","vips","shipping","attendees"];
 const EDITOR_PARTS = [...STAFF_PARTS,"audit"];
-const ADMIN_PARTS = [...EDITOR_PARTS,"exp","inc","tracker","bset","spon","cfunds"];
-const PART_LABEL = { sched:"Schedule", people:"Directory (people)", blocks:"Staff Plan", vendors:"Directory (vendors)", docs:"Directory (documents)", faq:"FAQ", map:"Map", announce:"Announcements", exp:"Budget", inc:"Income", tracker:"Expense Tracker", bset:"Budget settings", spon:"Sponsors", audit:"Activity log", cfunds:"Chapter Funds" };
+const ADMIN_PARTS = [...EDITOR_PARTS,"exp","inc","tracker","bset","spon","cfunds","contracts","beo"];
+const PART_LABEL = { sched:"Schedule", people:"Directory (people)", blocks:"Staff Plan", vendors:"Directory (vendors)", docs:"Directory (documents)", faq:"FAQ", map:"Map", announce:"Announcements", exp:"Budget", inc:"Income", tracker:"Expense Tracker", bset:"Budget settings", spon:"Sponsors", audit:"Activity log", cfunds:"Chapter Funds", briefing:"Staff Briefing", ros:"Run of Show", awards:"Awards", vips:"VIPs & Speakers", shipping:"Shipping", attendees:"Attendees", contracts:"Vendors & Contracts", beo:"Event Orders" };
 const SEED_ANNOUNCE = { items:[] };
 
 function Hub({session, me}){
@@ -2054,6 +2055,18 @@ function Hub({session, me}){
   const [sponsors,setSponsors]=useState(SEED_SPONSORS);
   const [audit,setAudit]=useState([]);
   const [funds,setFundsState]=useState({rows:[]});
+  const [briefing,setBriefing]=useState(SEED_BRIEFING);
+  const [ros,setRos]=useState({events:{}});
+  const [awards,setAwards]=useState({rows:[]});
+  const [vips,setVips]=useState({rows:[]});
+  const [shipping,setShipping]=useState({rows:[]});
+  const [attendees,setAttendees]=useState({rows:[]});
+  const [contracts,setContracts]=useState(SEED_CONTRACTS);
+  const [beo,setBeo]=useState({rows:[],settings:{}});
+  const [opsSub,setOpsSub]=useState("ros");
+  const [rosEvent,setRosEvent]=useState(null);
+  const [openIssues,setOpenIssues]=useState(null);
+  const [offlineAt,setOfflineAt]=useState(null);
 
   const [status,setStatus]=useState("idle");
   const [conflict,setConflict]=useState(null);
@@ -2067,7 +2080,8 @@ function Hub({session, me}){
 
   const parts = isAdminRole ? ADMIN_PARTS : canEditRole ? EDITOR_PARTS : STAFF_PARTS;
   const SETTERS = { sched:setSchedule, people:setPeople, blocks:setBlocks, vendors:setVendors, docs:setDocs, faq:setFaq, map:setMap, announce:setAnnounce,
-    exp:setExpenses, inc:setIncome, tracker:setTracker, bset:(v)=>setBudgetSettings({...SEED_BUDGET_SETTINGS,...v}), spon:setSponsors, audit:setAudit, cfunds:setFundsState };
+    exp:setExpenses, inc:setIncome, tracker:setTracker, bset:(v)=>setBudgetSettings({...SEED_BUDGET_SETTINGS,...v}), spon:setSponsors, audit:setAudit, cfunds:setFundsState,
+    briefing:setBriefing, ros:setRos, awards:setAwards, vips:setVips, shipping:setShipping, attendees:setAttendees, contracts:setContracts, beo:setBeo };
   const partOfKey = useMemo(()=>{ const m={}; Object.entries(KEYS).forEach(([p,k])=>{ m[k]=p; }); return m; },[]);
 
   const applyRows=useCallback((rows)=>{
@@ -2078,8 +2092,13 @@ function Hub({session, me}){
 
   const reloadAll = useCallback(async()=>{
     const { rows, error } = await kload(parts.map(p=>KEYS[p]));
-    if(error){ setLoadError("Couldn't reach the Hub's database. Showing the last version built into the app — check your connection and tap Sync."); return; }
-    setLoadError(""); applyRows(rows);
+    if(error){ const c=cacheLoad(me.email);
+      if(c){ applyRows(c.rows); setOfflineAt(c.at); setLoadError(""); }
+      else setLoadError("Couldn't reach the Hub's database. Check your connection and tap the refresh button.");
+      return; }
+    setLoadError(""); setOfflineAt(null); applyRows(rows);
+    /* keep an offline copy on this phone — never the admin-only (budget / money) data */
+    const keep={}; Object.entries(rows).forEach(([k,r])=>{ if(STAFF_PARTS.includes(partOfKey[k])) keep[k]=r; }); cacheSave(me.email, keep);
   },[parts.join(","), applyRows]);
 
   useEffect(()=>{ (async()=>{ await reloadAll(); setLoaded(true); })(); },[]);
@@ -2087,8 +2106,9 @@ function Hub({session, me}){
   useEffect(()=>{ const off=subscribeKV(row=>{ const part=partOfKey[row.key]; if(!part||!parts.includes(part)) return;
       if(pending.current[part]) return; if((row.version||0) <= (versions.current[part]??-1)) return; applyRows({[row.key]:row}); });
     const onVis=()=>{ if(document.visibilityState==="visible") reloadAll(); };
+    window.addEventListener("online",reloadAll);
     document.addEventListener("visibilitychange",onVis); const t=setInterval(reloadAll, 5*60*1000);
-    return ()=>{ off(); document.removeEventListener("visibilitychange",onVis); clearInterval(t); };
+    return ()=>{ off(); document.removeEventListener("visibilitychange",onVis); window.removeEventListener("online",reloadAll); clearInterval(t); };
   },[reloadAll]);
 
   /* Each data key gets its own debounce timer and its own save queue, and every save is
@@ -2129,6 +2149,14 @@ function Hub({session, me}){
     budgetSettings:(v,note)=>{ setBudgetSettings(v); persist("bset",v); if(note)log(note); },
     sponsors:(v,note)=>{ setSponsors(v); persist("spon",v); if(note)log(note); },
     funds:(v,note)=>{ setFundsState(v); persist("cfunds",v); note?log(note):logOnce("cfunds","Edited Chapter Funds"); },
+    briefing:(v,note)=>{ setBriefing(v); persist("briefing",v); note?log(note):logOnce("briefing","Edited the Staff Briefing"); },
+    ros:(v,note)=>{ setRos(v); persist("ros",v); note?log(note):logOnce("ros","Edited a run of show"); },
+    awards:(v,note)=>{ setAwards(v); persist("awards",v); note?log(note):logOnce("awards","Edited Awards"); },
+    vips:(v,note)=>{ setVips(v); persist("vips",v); note?log(note):logOnce("vips","Edited VIPs & Speakers"); },
+    shipping:(v,note)=>{ setShipping(v); persist("shipping",v); note?log(note):logOnce("shipping","Edited Shipping"); },
+    attendees:(v,note)=>{ setAttendees(v); persist("attendees",v); if(note)log(note); },
+    contracts:(v,note)=>{ setContracts(v); persist("contracts",v); note?log(note):logOnce("contracts","Edited Vendors & Contracts"); },
+    beo:(v,note)=>{ setBeo(v); persist("beo",v); note?log(note):logOnce("beo","Edited Event Orders"); },
   };
 
   useEffect(()=>{ if(!(isAdminRole && edit) && (tab==="budget"||tab==="access")) setTab("myday"); },[edit, tab, isAdminRole]);
@@ -2141,13 +2169,16 @@ function Hub({session, me}){
   const budgetCtx = {...budgetSettings, totalAttendees:headcount.total, studentCount:headcount.students, _hc:headcount};
   const goMap = (room)=>{ setMapFocus(room||null); setTab("map"); window.scrollTo({top:0,behavior:"smooth"}); };
 
+  const goRos = (eventId)=>{ setRosEvent(eventId); setOpsSub("ros"); setTab("ops"); window.scrollTo({top:0,behavior:"smooth"}); };
+  const myName = matchPerson(people,me) || (()=>{ try{ return localStorage.getItem("hub_myname")||""; }catch(e){ return ""; } })();
   const TABS = [
     {id:"myday",label:"My Day",icon:User},
     {id:"schedule",label:"Schedule",icon:CalendarClock},
     {id:"map",label:"Map",icon:MapIcon},
+    {id:"issues",label:openIssues?`Issues (${openIssues})`:"Issues",icon:AlertTriangle},
     {id:"directory",label:"Contacts",icon:Users},
-    {id:"faq",label:"FAQ",icon:HelpCircle},
-    {id:"staffplan",label:"Staff Plan",icon:Clock},
+    {id:"info",label:"Info",icon:Info},
+    {id:"ops",label:"Ops",icon:FileText},
     ...(isAdminRole && edit ? [{id:"budget",label:"Budget",icon:Wallet},{id:"access",label:"Access",icon:ShieldCheck}] : []),
   ];
   const activeAnn = (announce.items||[]).filter(a=>!a.archived);
@@ -2184,14 +2215,19 @@ function Hub({session, me}){
       <main className="max-w-[1200px] mx-auto px-4 sm:px-5 py-6 sm:py-7">
         {loadError && <div className="mb-4 text-sm px-4 py-3 rounded-lg flex items-center gap-2" style={{background:"#fdf0ea",color:C.neg}}><AlertTriangle size={16}/>{loadError}</div>}
         <Announcements announce={announce} setAnnounce={upd.announce} edit={edit} editor={EDITOR} active={activeAnn}/>
-        {tab==="myday" && <MyDay me={me} people={people} blocks={blocks} schedule={visibleSchedule} vendors={vendors} goMap={goMap} go={setTab} edit={edit}/>}
-        {tab==="schedule" && <Schedule schedule={edit?schedule:visibleSchedule} setSchedule={upd.schedule} people={people} blocks={blocks} setBlocks={upd.blocks} admin={edit} canPatch={isAdminRole} goMap={goMap}/>}
-        {tab==="staffplan" && <StaffPlan people={people} blocks={blocks} setBlocks={upd.blocks} schedule={visibleSchedule} admin={edit} defaultPerson={matchPerson(people,me)}/>}
+        {offlineAt && <div className="mb-4 text-sm px-4 py-3 rounded-lg flex items-center gap-2" style={{background:C.goldSoft,color:C.goldInk}}><AlertTriangle size={16}/>No connection — showing the copy saved on this device at {tstr(offlineAt)}. Changes can't be saved until you're back online.</div>}
+        {tab==="myday" && <MyDay me={me} people={people} blocks={blocks} schedule={visibleSchedule} vendors={vendors} goMap={goMap} go={(t)=>{ if(t==="vips"){ setOpsSub("vips"); setTab("ops"); } else setTab(t==="faq"?"info":t); }} edit={edit} ros={ros} vips={vips} goRos={goRos}/>}
+        {tab==="issues" && <IssuesView me={me} edit={edit} canEditRole={canEditRole} goMap={goMap} onCount={setOpenIssues}/>}
+        {tab==="info" && <InfoSection briefing={briefing} setBriefing={upd.briefing} faq={faq} setFaq={upd.faq} edit={edit} editor={EDITOR}/>}
+        {tab==="ops" && <OpsSection sub={opsSub} setSub={setOpsSub} isAdmin={isAdminRole} edit={edit} schedule={visibleSchedule} people={people} goMap={goMap} myName={myName}
+          ros={ros} setRos={upd.ros} rosEvent={rosEvent} setRosEvent={setRosEvent} awards={awards} setAwards={upd.awards} vips={vips} setVips={upd.vips} shipping={shipping} setShipping={upd.shipping}
+          attendees={attendees} setAttendees={upd.attendees} funds={funds} setFunds={upd.funds} blocks={blocks} setBlocks={upd.blocks}
+          contracts={contracts} setContracts={upd.contracts} beo={beo} setBeo={upd.beo} expenses={expenses}/>}
+        {tab==="schedule" && <Schedule schedule={edit?schedule:visibleSchedule} setSchedule={upd.schedule} people={people} blocks={blocks} setBlocks={upd.blocks} admin={edit} canPatch={isAdminRole} goMap={goMap} goRos={goRos}/>}
         {tab==="budget" && isAdminRole && edit && <BudgetSection expenses={expenses} setExpenses={upd.expenses} income={income} setIncome={upd.income} settings={budgetCtx} setSettings={upd.budgetSettings} sponsors={sponsors} setSponsors={upd.sponsors} audit={audit} tracker={tracker} setTracker={upd.tracker} editor={EDITOR} headcount={headcount} funds={funds} setFunds={upd.funds}/>}
         {tab==="access" && isAdminRole && edit && <AccessAdmin me={me} people={people} audit={audit}/>}
         {tab==="directory" && <Directory people={people} setPeople={upd.people} vendors={vendors} setVendors={upd.vendors} docs={docs} setDocs={upd.docs} admin={edit}/>}
         {tab==="map" && <HotelMap map={map} setMap={upd.map} admin={edit} schedule={visibleSchedule} focus={mapFocus} setFocus={setMapFocus}/>}
-        {tab==="faq" && <Faq faq={faq} setFaq={upd.faq} admin={edit}/>}
       </main>
       <footer className="text-center text-xs py-6 px-4" style={{color:C.muted}}>
         Delta Sigma Phi · 66th National Convention — Miami 2027 · Internal staff workspace
@@ -2285,7 +2321,7 @@ function SchedulePatchBanner({schedule,setSchedule,blocks,setBlocks}){
   </Card>;
 }
 
-function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin,canPatch,goMap}){
+function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin,canPatch,goMap,goRos}){
   const [filterMode,setFilterMode]=useState("event");
   const [person,setPerson]=useState("");
   const [dayFilter,setDayFilter]=useState("All days");
@@ -2347,13 +2383,13 @@ function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin,canPatch,g
 
     {ongoingEvents.length>0 && <div>
       <h3 className="text-sm font-bold uppercase tracking-wide mb-2 flex items-center gap-2" style={{color:C.nile}}>Available all convention <span className="text-[10px] font-medium normal-case" style={{color:C.muted}}>— no need to add these per day</span></h3>
-      <div className="space-y-2">{ongoingEvents.map(ev=><EventRow key={ev.id} ev={ev} admin={admin} goMap={goMap} onEdit={()=>setEditing(ev)} onDelete={()=>del(ev)}/>)}</div>
+      <div className="space-y-2">{ongoingEvents.map(ev=><EventRow key={ev.id} ev={ev} admin={admin} goMap={goMap} goRos={goRos} onEdit={()=>setEditing(ev)} onDelete={()=>del(ev)}/>)}</div>
     </div>}
 
     {view==="list" && Object.entries(grouped).map(([date,evs])=>
       <div key={date}>
         <h3 className="text-sm font-bold uppercase tracking-wide mb-2" style={{color:C.nile}}>{fmtDate(date)}</h3>
-        <div className="space-y-2">{evs.map(ev=><EventRow key={ev.id} ev={ev} admin={admin} goMap={goMap} onEdit={()=>setEditing(ev)} onDelete={()=>del(ev)}/>)}</div>
+        <div className="space-y-2">{evs.map(ev=><EventRow key={ev.id} ev={ev} admin={admin} goMap={goMap} goRos={goRos} onEdit={()=>setEditing(ev)} onDelete={()=>del(ev)}/>)}</div>
       </div>
     )}
     {view==="timeline" && Object.entries(grouped).map(([date,evs])=>
@@ -2365,7 +2401,7 @@ function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin,canPatch,g
     {(editing||adding) && <EventModal ev={editing} people={people} dates={dates} onClose={()=>{setEditing(null);setAdding(false);}} onSave={save}/>}
   </div>;
 }
-function EventRow({ev,admin,onEdit,onDelete,goMap}){
+function EventRow({ev,admin,onEdit,onDelete,goMap,goRos}){
   return <Card>
     <div className="flex items-start justify-between gap-3 flex-wrap">
       <div className="flex-1 min-w-[240px]">
@@ -2389,6 +2425,7 @@ function EventRow({ev,admin,onEdit,onDelete,goMap}){
         {(ev.assignees||[]).length>0 ?
           <div className="flex items-center gap-1.5 flex-wrap justify-end max-w-[180px]">{ev.assignees.map(n=><span key={n} className="flex items-center gap-1 text-xs font-medium px-2 py-1 rounded-full" style={{background:C.chip}}><Avatar name={n} size={18}/>{n}</span>)}</div>
           : <Pill text="Unassigned" color={C.muted}/>}
+        {goRos && !ev.ongoing && <button onClick={()=>goRos(ev.id)} className="text-xs font-semibold flex items-center gap-1" style={{color:C.nile}}><FileText size={12}/>Run of show</button>}
         {admin && <div className="flex items-center gap-2 mt-1"><button onClick={onEdit} className="text-xs font-semibold flex items-center gap-1" style={{color:C.nile}}><Pencil size={12}/>Edit</button><button onClick={onDelete} style={{color:C.muted}}><Trash2 size={14}/></button></div>}
       </div>
     </div>
@@ -2897,8 +2934,8 @@ function HotelMap({map,setMap,admin,schedule,focus,setFocus}){
       {[["plan","Conference Center"],["resort","Around the resort"],["official","Hotel's floor plan"]].map(([id,l])=><button key={id} onClick={()=>setView(id)} className="px-3 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap" style={{background:view===id?"#fff":"transparent",color:C.teal,boxShadow:view===id?"0 1px 2px #0002":"none"}}>{l}</button>)}
     </div>
 
-    {view==="plan" && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] items-start">
-      <Card pad={false}>
+    {view==="plan" && <div className="grid gap-4 lg:grid-cols-[1fr_340px] items-start">
+      <div className="min-w-0"><Card pad={false}>
         <div className="flex gap-1.5 px-4 pt-4 overflow-x-auto">
           {Object.entries(MAP_AREAS).map(([id,a])=><button key={id} onClick={()=>setArea(id)} className="px-2.5 py-1 rounded-md text-xs font-semibold whitespace-nowrap" style={chip(area===id)}>{a.label}</button>)}
         </div>
@@ -2939,7 +2976,7 @@ function HotelMap({map,setMap,admin,schedule,focus,setFocus}){
           <span className="flex items-center gap-1.5"><span style={{color:C.goldInk,fontWeight:800}}>★</span>Staff Office (Gold Office)</span>
           <span className="flex items-center gap-1.5"><span style={{color:C.goldInk,fontWeight:800}}>▲</span>Conference Center entrance</span>
         </div>
-      </Card>
+      </Card></div>
 
       <div className="space-y-4">
         {sel && <Card style={{borderColor:C.gold,borderWidth:2}}>
@@ -2975,7 +3012,7 @@ function HotelMap({map,setMap,admin,schedule,focus,setFocus}){
       </div>
     </div>}
 
-    {view==="resort" && <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
+    {view==="resort" && <div className="grid gap-4 lg:grid-cols-[1fr_360px] items-start">
       <Card><img src="/maps/resort-map.png" alt="JW Marriott Turnberry resort map" className="w-full rounded-lg" style={{border:`1px solid ${C.line}`}}/>
         <p className="text-xs mt-2" style={{color:C.muted}}>Hotel's resort map (April 2026). The Conference Center is #31 (North) and #32 (South), entrance at the bottom right.</p></Card>
       <div className="space-y-3">
@@ -3768,10 +3805,487 @@ function injectFonts(){ if(document.getElementById("dsp-fonts")) return;
   const l=document.createElement("link"); l.id="dsp-fonts"; l.rel="stylesheet";
   l.href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Lato:ital,wght@0,400;0,700;0,900;1,400&display=swap";
   document.head.appendChild(l); }
+/* ============================== OPS: shared record table ================== */
+/* One editable table used by Vendors & Contracts, Event Orders, Awards, VIPs and Shipping.
+   Desktop = table, phone = cards. Column types: text, long, num, money, select, date, time,
+   check, event, person, room, url. `show(row)` overrides the read-only display. */
+function shortDate(d){ if(!d) return ""; return new Date(d+"T00:00:00").toLocaleDateString(undefined,{month:"short",day:"numeric"}); }
+function eventLabel(e){ if(!e) return ""; return `${e.ongoing?"All conv.":fmtDateShort(e.date)+" "+(e.allDay?"":fmtTime(e.start))} · ${e.name}`; }
+function RecInput({c,v,onChange,ctx}){
+  const st={border:`1px solid ${C.line}`,background:"#fff"}; const cls="px-2 py-1 text-sm rounded-md outline-none w-full";
+  if(c.type==="long") return <textarea value={v||""} onChange={e=>onChange(e.target.value)} rows={2} className={cls} style={{...st,minWidth:c.w||160}}/>;
+  if(c.type==="num"||c.type==="money") return <NumCell value={v??""} onChange={onChange} prefix={c.type==="money"?"$":undefined} w={c.w||80}/>;
+  if(c.type==="check") return <input type="checkbox" checked={!!v} onChange={e=>onChange(e.target.checked)} style={{accentColor:C.deep,width:16,height:16}}/>;
+  if(c.type==="date") return <input type="date" value={v||""} onChange={e=>onChange(e.target.value)} className={cls} style={{...st,minWidth:130}}/>;
+  if(c.type==="time") return <input type="time" value={v||""} onChange={e=>onChange(e.target.value)} className={cls} style={{...st,minWidth:100}}/>;
+  if(c.type==="select") return <select value={v||c.opts[0]} onChange={e=>onChange(e.target.value)} className={cls} style={{...st,minWidth:c.w||120}}>{c.opts.map(o=><option key={o} value={o}>{o}</option>)}</select>;
+  if(c.type==="event") return <select value={v||""} onChange={e=>onChange(e.target.value)} className={cls} style={{...st,minWidth:200}}><option value="">—</option>{(ctx.schedule||[]).slice().sort((a,b)=>(a.date||"").localeCompare(b.date||"")||timeToMin(a.start)-timeToMin(b.start)).map(e=><option key={e.id} value={e.id}>{eventLabel(e)}</option>)}</select>;
+  if(c.type==="person"||c.type==="room"){ const id=`dl-${c.type}`; return <><input value={v||""} onChange={e=>onChange(e.target.value)} list={id} className={cls} style={{...st,minWidth:c.w||140}}/>
+    <datalist id={id}>{(c.type==="person"?(ctx.people||[]).map(p=>p.name):ROOM_LIST).map(n=><option key={n} value={n}/>)}</datalist></>; }
+  return <input value={v||""} onChange={e=>onChange(e.target.value)} placeholder={c.ph||""} className={cls} style={{...st,minWidth:c.w||120}}/>;
+}
+function RecShow({c,r,ctx}){
+  const v=r[c.k]; if(c.show) return c.show(r,ctx);
+  if(v===null||v===undefined||v===""||v===false) return <span style={{color:"#b5c2bf"}}>—</span>;
+  if(c.type==="money") return usd(v);
+  if(c.type==="check") return <Check size={15} style={{color:C.pos}}/>;
+  if(c.type==="date") return shortDate(v);
+  if(c.type==="time") return fmtTime(v);
+  if(c.type==="event"){ const e=(ctx.schedule||[]).find(x=>x.id===v); return e?eventLabel(e):<span style={{color:C.muted}}>(event removed)</span>; }
+  if(c.type==="url") return <a href={v} target="_blank" rel="noreferrer" className="underline" style={{color:C.nile}}>Open</a>;
+  if(c.type==="long") return <span className="whitespace-pre-wrap">{v}</span>;
+  return String(v);
+}
+function RecordTable({rows,setRows,cols,edit,newRow,addLabel="Add",empty="Nothing here yet.",ctx={},title,logName}){
+  const patch=(id,k,v)=> setRows(rows.map(r=>r.id===id?{...r,[k]:v}:r));
+  const add=()=> setRows([{id:uid("r"),...newRow()},...rows], `${logName||title||"Ops"}: added a row`);
+  const del=(r)=>{ if(window.confirm("Delete this row?")) setRows(rows.filter(x=>x.id!==r.id), `${logName||title||"Ops"}: deleted "${r[cols[0].k]||"row"}"`); };
+  const vis=cols.filter(c=>!c.editOnly||edit);
+  return <div className="space-y-3">
+    {edit && <button onClick={add} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}><Plus size={15}/>{addLabel}</button>}
+    {rows.length===0 && <Card><p className="text-sm" style={{color:C.muted}}>{empty}</p></Card>}
+    {rows.length>0 && <>
+      <Card pad={false} style={{}}><div className="hidden md:block overflow-x-auto"><table className="w-full text-sm">
+        <thead><tr style={{background:C.chip,color:C.muted}}>{vis.map(c=><th key={c.k} className="px-3 py-2 text-left text-[10px] uppercase tracking-wide whitespace-nowrap">{c.label}</th>)}{edit&&<th/>}</tr></thead>
+        <tbody>{rows.map(r=><tr key={r.id} className="align-top" style={{borderTop:`1px solid ${C.line}`,background:ctx.rowTone?ctx.rowTone(r):undefined}}>
+          {vis.map((c,i)=><td key={c.k} className={`px-3 py-2 ${i===0?"font-semibold":""}`} style={{maxWidth:c.max||260}}>{edit&&!c.ro?<RecInput c={c} v={r[c.k]} onChange={v=>patch(r.id,c.k,v)} ctx={ctx}/>:<RecShow c={c} r={r} ctx={ctx}/>}</td>)}
+          {edit&&<td className="px-2 py-2"><button onClick={()=>del(r)} style={{color:C.muted}}><Trash2 size={14}/></button></td>}
+        </tr>)}</tbody></table></div>
+      <div className="md:hidden divide-y" style={{borderColor:C.line}}>{rows.map(r=><div key={r.id} className="p-4 space-y-1.5" style={{background:ctx.rowTone?ctx.rowTone(r):undefined}}>
+        {vis.map((c,i)=>{ const val=edit&&!c.ro?<RecInput c={c} v={r[c.k]} onChange={v=>patch(r.id,c.k,v)} ctx={ctx}/>:<RecShow c={c} r={r} ctx={ctx}/>;
+          if(i===0) return <div key={c.k} className="font-semibold" style={{fontFamily:HEAD,color:C.teal}}>{val}</div>;
+          if(!edit && (r[c.k]===""||r[c.k]===null||r[c.k]===undefined||r[c.k]===false) && !c.show) return null;
+          return <div key={c.k} className="flex gap-3 text-sm"><span className="w-[38%] flex-shrink-0 text-xs pt-0.5" style={{color:C.muted}}>{c.label}</span><span className="flex-1 min-w-0">{val}</span></div>; })}
+        {edit&&<button onClick={()=>del(r)} className="text-xs flex items-center gap-1" style={{color:C.neg}}><Trash2 size={12}/>Delete</button>}
+      </div>)}</div></Card></>}
+  </div>;
+}
+function trackHref(carrier,t){ const n=String(t||"").trim(); if(!n) return ""; const c=String(carrier||"").toLowerCase();
+  if(c.includes("ups")||/^1Z/i.test(n)) return `https://www.ups.com/track?tracknum=${encodeURIComponent(n)}`;
+  if(c.includes("fedex")) return `https://www.fedex.com/fedextrack/?trknbr=${encodeURIComponent(n)}`;
+  if(c.includes("usps")) return `https://tools.usps.com/go/TrackConfirmAction?tLabels=${encodeURIComponent(n)}`;
+  return ""; }
+function daysUntil(d){ if(!d) return null; const t=new Date(todayISO()+"T00:00:00"), x=new Date(d+"T00:00:00"); return Math.round((x-t)/86400000); }
+function DueTag({d}){ const n=daysUntil(d); if(n===null) return null; const col=n<0?C.neg:n<=14?C.warn:C.muted; return <span className="text-[11px] font-semibold" style={{color:col}}>{n<0?`${-n}d overdue`:n===0?"today":`in ${n}d`}</span>; }
+
+/* ---------------- Vendors & contracts (admin) ---------------- */
+const CONTRACT_STATUS=["Not started","Proposal in hand","Sent for signature","Signed","Countersigned"];
+const SEED_CONTRACTS={ rows:[
+  {id:"c1",vendor:"JW Marriott Turnberry",service:"Hotel — meeting space, room block, F&B minimum",owner:"Andrew Thomas",status:"Countersigned",coi:"Not needed"},
+  {id:"c2",vendor:"Pixel Point LLC",service:"AV — Majestic Ballroom",owner:"Andrew Thomas",status:"Proposal in hand",coi:"Requested"},
+  {id:"c3",vendor:"Pinnacle Live",service:"AV — breakouts, foyer, outside production",owner:"Andrew Thomas",status:"Proposal in hand",coi:"Not needed"},
+  {id:"c4",vendor:"ETHOS Event Collective",service:"DMC — guest tours, undergrad off-site",owner:"Diane Larson",status:"Not started",coi:"Requested"},
+  {id:"c5",vendor:"305 Transportation",service:"Coaches — undergrad education Fri + Sat",owner:"Andrew Thomas",status:"Not started",coi:"Requested"},
+  {id:"c6",vendor:"Men's Wearhouse (Tailored Brands)",service:"Michelle's Closet suits + Thursday tailoring",owner:"Andrew Thomas",status:"Not started",coi:"Requested"},
+  {id:"c7",vendor:"Miami Tobacco Traders",service:"Saturday cigar rolling",owner:"Joe Falter",status:"Proposal in hand",coi:"Requested"},
+]};
+function ContractsView({data,setData,edit,ctx,expenses}){
+  const rows=data.rows||[]; const setRows=(r,n)=>setData({...data,rows:r},n);
+  const paid=r=>(r.depositPaid?Number(r.deposit)||0:0)+(r.balancePaid?Math.max(0,(Number(r.total)||0)-(Number(r.deposit)||0)):0);
+  const total=rows.reduce((a,r)=>a+(Number(r.total)||0),0), pd=rows.reduce((a,r)=>a+paid(r),0);
+  const upcoming=[]; rows.forEach(r=>{ if(r.depositDue&&!r.depositPaid) upcoming.push({d:r.depositDue,t:`${r.vendor} — deposit ${r.deposit?usd(r.deposit):""}`}); if(r.balanceDue&&!r.balancePaid) upcoming.push({d:r.balanceDue,t:`${r.vendor} — balance ${r.total?usd(Math.max(0,(r.total||0)-(r.deposit||0))):""}`}); if(r.nextDate) upcoming.push({d:r.nextDate,t:`${r.vendor} — ${r.nextWhat||"deadline"}`}); });
+  upcoming.sort((a,b)=>a.d.localeCompare(b.d));
+  const lineOpts=["",...(expenses||[]).map(e=>e.item)];
+  const cols=[
+    {k:"vendor",label:"Vendor"},{k:"service",label:"What for",w:200},{k:"owner",label:"Owner",type:"person"},
+    {k:"status",label:"Contract",type:"select",opts:CONTRACT_STATUS},{k:"coi",label:"Insurance cert",type:"select",opts:["Requested","Received","Not needed"]},
+    {k:"total",label:"Contract total",type:"money",w:90},
+    {k:"deposit",label:"Deposit",type:"money",w:80},{k:"depositDue",label:"Deposit due",type:"date",show:r=>r.depositDue?<span>{shortDate(r.depositDue)} {!r.depositPaid&&<DueTag d={r.depositDue}/>}</span>:"—"},{k:"depositPaid",label:"Dep. paid",type:"check"},
+    {k:"balanceDue",label:"Balance due",type:"date",show:r=>r.balanceDue?<span>{shortDate(r.balanceDue)} {!r.balancePaid&&<DueTag d={r.balanceDue}/>}</span>:"—"},{k:"balancePaid",label:"Bal. paid",type:"check"},
+    {k:"nextDate",label:"Next deadline",type:"date",show:r=>r.nextDate?<span>{shortDate(r.nextDate)} <DueTag d={r.nextDate}/></span>:"—"},{k:"nextWhat",label:"What's due",w:160},
+    {k:"budgetLine",label:"Budget line",type:"select",opts:lineOpts,w:180,show:r=>{ if(!r.budgetLine) return "—"; const e=(expenses||[]).find(x=>x.item===r.budgetLine); const est=e?effEstimated(e,{}):0; const v=(Number(r.total)||0)-est; return <span>{r.budgetLine}{e&&r.total?<span className="block text-[11px]" style={{color:v>0?C.neg:C.pos}}>{v>0?"+":""}{usd(v)} vs budget</span>:null}</span>; }},
+    {k:"link",label:"Contract file",type:"url",ph:"Drive link"},{k:"notes",label:"Notes",type:"long"},
+  ];
+  return <div className="space-y-4">
+    <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <Kpi label="Contracted" value={usd(total)} sub={`${rows.length} vendors`} tone={C.teal}/>
+      <Kpi label="Paid" value={usd(pd)} sub={`${usd(total-pd)} still to pay`} tone={C.pos}/>
+      <Kpi label="Not signed yet" value={rows.filter(r=>!["Signed","Countersigned"].includes(r.status)).length} tone={C.goldInk}/>
+      <Kpi label="Insurance certs missing" value={rows.filter(r=>r.coi==="Requested").length} tone={C.neg}/>
+    </div>
+    {upcoming.length>0 && <Card><h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>Coming up</h3>
+      <div className="space-y-1">{upcoming.slice(0,8).map((u,i)=><div key={i} className="flex justify-between gap-3 text-sm"><span>{u.t}</span><span className="whitespace-nowrap">{shortDate(u.d)} <DueTag d={u.d}/></span></div>)}</div></Card>}
+    <RecordTable rows={rows} setRows={setRows} cols={cols} edit={edit} ctx={ctx} addLabel="Add vendor" logName="Vendors & contracts" newRow={()=>({vendor:"New vendor",status:"Not started",coi:"Requested"})}/>
+  </div>;
+}
+
+/* ---------------- Hotel event orders / F&B (admin) ---------------- */
+const BEO_STATUS=["Not started","Menu draft","Sent to hotel","Signed"];
+const COUNT_BASIS=["Manual","All attendees","Alumni + guests","Undergraduates","Banquet registrants"];
+function attendeeCount(att,basis){ const rows=att?.rows||[]; const t=r=>String(r.type||"").toLowerCase();
+  if(basis==="All attendees") return rows.length;
+  if(basis==="Alumni + guests") return rows.filter(r=>/alum|guest/.test(t(r))).length;
+  if(basis==="Undergraduates") return rows.filter(r=>/under|student|delegate/.test(t(r))||r.delegate).length;
+  if(basis==="Banquet registrants") return rows.filter(r=>String(r.meal||"").trim()&&!/none|no /i.test(r.meal)).length;
+  return null; }
+function BeoView({data,setData,edit,ctx,attendees}){
+  const rows=data.rows||[]; const s={serviceCharge:25,tax:7,fbMinimum:0,...(data.settings||{})};
+  const setRows=(r,n)=>setData({...data,rows:r},n); const setS=(k,v)=>setData({...data,settings:{...s,[k]:v}});
+  const sub=r=>(Number(r.guarantee)||0)*(Number(r.price)||0); const tot=r=>sub(r)*(1+(Number(s.serviceCharge)||0)/100)*(1+(Number(s.tax)||0)/100);
+  const subAll=rows.reduce((a,r)=>a+sub(r),0), totAll=rows.reduce((a,r)=>a+tot(r),0);
+  const evOf=r=>(ctx.schedule||[]).find(e=>e.id===r.event);
+  const dueOf=r=>{ if(r.countDue) return r.countDue; const e=evOf(r); if(!e||!e.date) return ""; const d=new Date(e.date+"T00:00:00"); d.setDate(d.getDate()-3); return d.toISOString().slice(0,10); };
+  const meals={}; (attendees?.rows||[]).forEach(a=>{ const m=String(a.meal||"").trim(); if(m) meals[m]=(meals[m]||0)+1; });
+  const cols=[
+    {k:"event",label:"Event",type:"event"},{k:"beoNo",label:"BEO #",w:70},{k:"status",label:"Status",type:"select",opts:BEO_STATUS},
+    {k:"menu",label:"Menu",type:"long",max:280},
+    {k:"basis",label:"Count from",type:"select",opts:COUNT_BASIS,show:r=>{ const n=attendeeCount(attendees,r.basis); return <span>{r.basis||"Manual"}{n!==null?<span className="block text-[11px]" style={{color:C.nile}}>{n} registered now</span>:null}</span>; }},
+    {k:"guarantee",label:"Guarantee",type:"num",w:70},
+    {k:"countDue",label:"Count due to hotel",type:"date",show:r=>{ const d=dueOf(r); return d?<span>{shortDate(d)}{!r.countDue&&<span className="text-[10px]" style={{color:C.muted}}> (3 days before)</span>} <DueTag d={d}/></span>:"—"; }},
+    {k:"price",label:"Price / person",type:"money",w:70},
+    {k:"_sub",label:"Food subtotal",ro:true,show:r=>usd(sub(r))},{k:"_tot",label:`Est. w/ ${s.serviceCharge}% svc + ${s.tax}% tax`,ro:true,show:r=><b>{usd(tot(r))}</b>},
+    {k:"notes",label:"Notes",type:"long"},
+  ];
+  const sorted=rows.slice().sort((a,b)=>{ const ea=evOf(a), eb=evOf(b); return ((ea?.date||"")+(ea?.start||"")).localeCompare((eb?.date||"")+(eb?.start||"")); });
+  return <div className="space-y-4">
+    <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <Kpi label="Food & beverage subtotal" value={usd(subAll)} sub="counts toward the hotel minimum" tone={C.teal}/>
+      <Kpi label="With service + tax" value={usd(totAll)} tone={C.nile}/>
+      <Kpi label="Hotel F&B minimum" value={s.fbMinimum?usd(s.fbMinimum):"—"} sub={s.fbMinimum?(subAll>=s.fbMinimum?`Met (+${usd(subAll-s.fbMinimum)})`:`${usd(s.fbMinimum-subAll)} short`):"Set it below"} tone={s.fbMinimum&&subAll<s.fbMinimum?C.neg:C.pos}/>
+      <Kpi label="Counts due in 14 days" value={rows.filter(r=>{ const n=daysUntil(dueOf(r)); return n!==null&&n>=0&&n<=14; }).length} tone={C.goldInk}/>
+    </div>
+    <Card><div className="flex flex-wrap items-end gap-4">
+      <Field label="Service charge %">{edit?<NumCell value={s.serviceCharge} onChange={v=>setS("serviceCharge",v)} w={60}/>:<b>{s.serviceCharge}%</b>}</Field>
+      <Field label="Tax %">{edit?<NumCell value={s.tax} onChange={v=>setS("tax",v)} step="0.1" w={60}/>:<b>{s.tax}%</b>}</Field>
+      <Field label="F&B minimum (contract)">{edit?<NumCell value={s.fbMinimum} onChange={v=>setS("fbMinimum",v)} prefix="$" w={100}/>:<b>{s.fbMinimum?usd(s.fbMinimum):"—"}</b>}</Field>
+      <p className="text-[11px] flex-1 min-w-[200px]" style={{color:C.muted}}>Confirm service charge, tax and minimum against the hotel contract. Count due dates default to 3 days before the event unless you set one.</p>
+    </div>
+    {Object.keys(meals).length>0 && <div className="mt-3 text-sm"><b>Meal choices from registration:</b> {Object.entries(meals).sort((a,b)=>b[1]-a[1]).map(([m,n])=>`${m} ${n}`).join(" · ")}</div>}</Card>
+    <RecordTable rows={sorted} setRows={setRows} cols={cols} edit={edit} ctx={ctx} addLabel="Add event order" logName="Event orders" newRow={()=>({status:"Not started",basis:"Manual"})} empty="No event orders yet. Add one per meal or reception."/>
+  </div>;
+}
+
+/* ---------------- Awards ---------------- */
+function AwardsView({data,setData,edit,ctx}){
+  const rows=(data.rows||[]).slice().sort((a,b)=>{ const ea=(ctx.schedule||[]).find(e=>e.id===a.event), eb=(ctx.schedule||[]).find(e=>e.id===b.event);
+    return ((ea?.date||"z")+(ea?.start||"")).localeCompare((eb?.date||"z")+(eb?.start||"")) || (Number(a.order)||99)-(Number(b.order)||99); });
+  const setRows=(r,n)=>setData({...data,rows:r},n);
+  const cols=[{k:"award",label:"Award"},{k:"recipient",label:"Recipient"},{k:"chapter",label:"Chapter / affiliation"},{k:"event",label:"Presented at",type:"event"},{k:"order",label:"Order",type:"num",w:50},
+    {k:"attending",label:"Attending?",type:"select",opts:["Unknown","Yes","No"]},{k:"presenter",label:"Presenter",type:"person"},
+    {k:"certificate",label:"Certificate",type:"select",opts:["Not started","Ordered","Printed","Signed"]},{k:"plaque",label:"Plaque / gift",type:"select",opts:["N/A","Ordered","Received"]},{k:"notes",label:"Notes",type:"long"}];
+  const ready=rows.filter(r=>r.certificate==="Signed"&&(r.plaque==="N/A"||r.plaque==="Received"||!r.plaque)).length;
+  return <div className="space-y-4">
+    <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <Kpi label="Awards" value={rows.length} tone={C.teal}/><Kpi label="Recipient confirmed attending" value={rows.filter(r=>r.attending==="Yes").length} tone={C.pos}/>
+      <Kpi label="Not assigned to a session" value={rows.filter(r=>!r.event).length} tone={C.goldInk}/><Kpi label="Ready (signed + plaque)" value={ready} sub={`of ${rows.length}`} tone={C.nile}/>
+    </div>
+    <RecordTable rows={rows} setRows={setRows} cols={cols} edit={edit} ctx={{...ctx,rowTone:r=>r.attending==="No"?"#fdf3ef":undefined}} addLabel="Add award" logName="Awards" newRow={()=>({award:"New award",attending:"Unknown",certificate:"Not started",plaque:"N/A"})}
+      empty="No awards yet. Each award shows up in the run of show for the session it's presented at."/>
+  </div>;
+}
+
+/* ---------------- VIPs & speakers ---------------- */
+function VipsView({data,setData,edit,ctx}){
+  const me=ctx.myName||""; const [mine,setMine]=useState(false);
+  const all=(data.rows||[]).slice().sort((a,b)=>((a.arriveDate||"z")+(a.arriveTime||"")).localeCompare((b.arriveDate||"z")+(b.arriveTime||"")));
+  const rows=mine?all.filter(r=>r.assigned===me||r.pickupBy===me):all;
+  const setRows=(r,n)=>setData({...data,rows:mine?[...r,...all.filter(x=>!rows.includes(x))]:r},n);
+  const cols=[{k:"name",label:"Name"},{k:"role",label:"Role at Convention",w:160},{k:"phone",label:"Phone",show:r=>r.phone?<a href={`tel:${telHref(r.phone)}`} className="underline" style={{color:C.nile}}>{r.phone}</a>:"—"},
+    {k:"arriveDate",label:"Arrives",type:"date"},{k:"arriveTime",label:"Time",type:"time"},{k:"arriveFlight",label:"Flight / airport",ph:"AA 1234 · MIA"},
+    {k:"transport",label:"Getting to the hotel",type:"select",opts:["Not set","Self / Uber","Staff pickup","305 Transportation","Hotel car","Driving"]},{k:"pickupBy",label:"Pickup by",type:"person"},
+    {k:"room",label:"Hotel room / conf.",w:110},{k:"callTime",label:"Call time + green room",w:160,ph:"6:15 PM · Palmetto 9"},{k:"events",label:"Speaks / appears at",w:180},
+    {k:"assigned",label:"Staff host",type:"person"},{k:"departDate",label:"Departs",type:"date"},{k:"departTime",label:"Time",type:"time"},{k:"departFlight",label:"Flight out"},{k:"notes",label:"Notes",type:"long"}];
+  return <div className="space-y-4">
+    <div className="flex items-center gap-3 flex-wrap">
+      {me && <label className="text-sm flex items-center gap-2"><input type="checkbox" checked={mine} onChange={e=>setMine(e.target.checked)} style={{accentColor:C.deep}}/>Only people I'm hosting or picking up ({me})</label>}
+      <span className="text-xs" style={{color:C.muted}}>{all.filter(r=>r.arriveDate===todayISO()).length? `${all.filter(r=>r.arriveDate===todayISO()).length} arriving today`:""}</span>
+    </div>
+    <RecordTable rows={rows} setRows={setRows} cols={cols} edit={edit} ctx={ctx} addLabel="Add VIP / speaker" logName="VIPs & speakers" newRow={()=>({name:"New guest",transport:"Not set"})}
+      empty="No VIPs or speakers yet — the MC, presenters, Justin Baldwin, board members, special guests."/>
+  </div>;
+}
+
+/* ---------------- Shipping ---------------- */
+const SHIP_STATUS=["Not shipped","In transit","At hotel","In room","Return shipped"];
+function ShippingView({data,setData,edit,ctx}){
+  const rows=data.rows||[]; const setRows=(r,n)=>setData({...data,rows:r},n);
+  const cols=[{k:"box",label:"Box / label",w:90},{k:"contents",label:"What's inside",type:"long",max:240},{k:"from",label:"Shipped from"},
+    {k:"carrier",label:"Carrier",type:"select",opts:["UPS","FedEx","USPS","Freight","Hand-carry"]},
+    {k:"tracking",label:"Tracking #",show:r=>{ const h=trackHref(r.carrier,r.tracking); return r.tracking?(h?<a href={h} target="_blank" rel="noreferrer" className="underline" style={{color:C.nile}}>{r.tracking}</a>:r.tracking):"—"; }},
+    {k:"shipDate",label:"Ship date",type:"date"},{k:"status",label:"Status",type:"select",opts:SHIP_STATUS,show:r=><Pill text={r.status||"Not shipped"} color={{"In room":C.pos,"At hotel":C.nile,"In transit":C.warn}[r.status]||C.muted}/>},
+    {k:"room",label:"Goes to",type:"room",show:r=>r.room?<button onClick={()=>ctx.goMap&&ctx.goMap(r.room)} className="underline decoration-dotted" style={{color:C.nile}}>{r.room}</button>:"—"},
+    {k:"owner",label:"Owner",type:"person"},{k:"notes",label:"Notes",type:"long"}];
+  const by=s=>rows.filter(r=>(r.status||"Not shipped")===s).length;
+  return <div className="space-y-4">
+    <div className="grid gap-3 grid-cols-2 md:grid-cols-5">{SHIP_STATUS.map(s=><Kpi key={s} label={s} value={by(s)} tone={{"In room":C.pos,"At hotel":C.nile,"In transit":C.warn}[s]||C.muted}/>)}</div>
+    <p className="text-xs" style={{color:C.muted}}>Check the hotel's shipping instructions (receiving dates, labeling, storage fees) before anything ships.</p>
+    <RecordTable rows={rows} setRows={setRows} cols={cols} edit={edit} ctx={ctx} addLabel="Add box" logName="Shipping" newRow={()=>({box:`Box ${rows.length+1}`,status:"Not shipped",carrier:"UPS"})} empty="No boxes logged yet."/>
+  </div>;
+}
+
+/* ---------------- Attendees (registration CSV sync) ---------------- */
+const ATT_FIELDS = [
+  ["regId","Registration ID",["registration id","reg id","order id","order number","confirmation","confirmation number","id"]],
+  ["first","First name",["first name","first","fname","given name"]],
+  ["last","Last name",["last name","last","lname","surname","family name"]],
+  ["name","Full name",["full name","name","attendee name","attendee"]],
+  ["email","Email",["email","email address","e-mail"]],
+  ["phone","Phone",["phone","mobile","cell","phone number","mobile phone"]],
+  ["type","Attendee type",["attendee type","registration type","ticket type","type","ticket","category","member type"]],
+  ["chapter","Chapter",["chapter","chapter name","home chapter","chapter affiliation"]],
+  ["delegate","Delegate (yes/no)",["delegate","is delegate","chapter delegate","official delegate"]],
+  ["status","Status",["registration status","status","payment status"]],
+  ["meal","Banquet meal",["banquet meal","meal choice","entree","entrée","meal","dinner choice"]],
+  ["dietary","Dietary needs",["dietary needs","dietary restrictions","dietary","allergies"]],
+  ["addons","Add-ons",["add-ons","addons","add ons","extras","options","add on"]],
+  ["guestOf","Guest of",["guest of","attending with","guest"]],
+];
+const normH=h=>String(h||"").trim().toLowerCase().replace(/[_\-]+/g," ").replace(/\s+/g," ");
+function guessMap(head){ const nh=head.map(normH); const m={}; const used=new Set();
+  ATT_FIELDS.forEach(([k,,syn])=>{ let i=nh.findIndex((h,j)=>!used.has(j)&&syn.includes(h)); if(i<0) i=nh.findIndex((h,j)=>!used.has(j)&&syn.some(s=>s.length>3&&h.includes(s))); if(i>=0){ m[k]=i; used.add(i); } });
+  return m; }
+const yes=v=>/^(y|yes|true|1|x|delegate)$/i.test(String(v||"").trim());
+const normChapter=s=>String(s||"").toLowerCase().replace(/\bchapter\b|\bcolony\b/g,"").replace(/[^a-z0-9]/g,"");
+function AttendeesView({data,setData,edit,isAdmin,funds,setFunds}){
+  const rows=data.rows||[];
+  const [q,setQ]=useState(""); const [type,setType]=useState("All"); const [del,setDel]=useState(false);
+  const [imp,setImp]=useState(null); const [msg,setMsg]=useState(""); const fileRef=useRef();
+  const types=Array.from(new Set(rows.map(r=>r.type||"(none)"))).sort();
+  const filtered=rows.filter(r=>(type==="All"||(r.type||"(none)")===type)&&(!del||r.delegate)&&(!q||[r.name,r.email,r.chapter,r.regId].join(" ").toLowerCase().includes(q.toLowerCase())));
+  const count=(f)=>{ const m={}; rows.forEach(r=>{ f(r).forEach(v=>{ if(v) m[v]=(m[v]||0)+1; }); }); return Object.entries(m).sort((a,b)=>b[1]-a[1]); };
+  const meals=count(r=>[String(r.meal||"").trim()]), addons=count(r=>String(r.addons||"").split(/[;|\n]+|,\s(?=[A-Z])/).map(x=>x.trim())), byType=count(r=>[r.type||"(none)"]);
+  const dietary=rows.filter(r=>String(r.dietary||"").trim()&&!/^(none|n\/a|no)$/i.test(String(r.dietary).trim()));
+  const onFile=(f)=>{ const rd=new FileReader(); rd.onload=()=>{ const all=parseCSV(String(rd.result||"").replace(/^﻿/,"")).filter(r=>r.some(c=>String(c).trim())); if(all.length<2){ setMsg("That file has no rows."); return; } setMsg(""); setImp({name:f.name, head:all[0], body:all.slice(1), map:guessMap(all[0])}); }; rd.readAsText(f); };
+  const build=()=>{ const {head,body,map}=imp; const g=(r,k)=>map[k]===undefined||map[k]===""?"":String(r[map[k]]??"").trim();
+    return body.map((r,i)=>{ const first=g(r,"first"), last=g(r,"last"); const name=g(r,"name")||[first,last].filter(Boolean).join(" ");
+      const type=g(r,"type"); const o={ id:g(r,"regId")||g(r,"email")||("a"+i), regId:g(r,"regId"), name, first, last, email:g(r,"email"), phone:g(r,"phone"), type, chapter:g(r,"chapter"),
+        delegate: map.delegate!==undefined&&map.delegate!=="" ? yes(g(r,"delegate")) : /delegate/i.test(type), status:g(r,"status"), meal:g(r,"meal"), dietary:g(r,"dietary"), addons:g(r,"addons"), guestOf:g(r,"guestOf") };
+      return o; }).filter(o=>o.name||o.email); };
+  const apply=()=>{ const next=build(); const before=new Set(rows.map(r=>r.id)), after=new Set(next.map(r=>r.id));
+    const added=next.filter(r=>!before.has(r.id)).length, removed=rows.filter(r=>!after.has(r.id)).length;
+    setData({rows:next, importedAt:Date.now(), file:imp.name, map:imp.map}, `Synced attendees from ${imp.name}: ${next.length} people (+${added} new, −${removed} gone)`);
+    let extra="";
+    if(isAdmin && setFunds && (funds?.rows||[]).length){ const c={}; next.filter(r=>r.delegate).forEach(r=>{ const k=normChapter(r.chapter); if(k) c[k]=(c[k]||0)+1; });
+      let matched=0; const fr=funds.rows.map(fr=>{ const k=normChapter(fr.chapter); const n=c[k]||0; if(c[k]!==undefined) matched++; return {...fr, delegates_registered:n}; });
+      const unmatched=Object.keys(c).filter(k=>!funds.rows.some(fr=>normChapter(fr.chapter)===k)).length;
+      setFunds({...funds, rows:fr}, `Chapter Funds: delegates registered updated from attendee sync`); extra=` Chapter Funds updated: ${matched} chapters with delegates${unmatched?`, ${unmatched} chapter name(s) didn't match — check spelling`:""}.`; }
+    setMsg(`Synced ${next.length} attendees (+${added} new, −${removed} no longer in the file).${extra}`); setImp(null); };
+  const fieldSel=(k)=> <select value={imp.map[k]??""} onChange={e=>setImp({...imp,map:{...imp.map,[k]:e.target.value===""?"":Number(e.target.value)}})} className="px-2 py-1 text-xs rounded-md outline-none w-full" style={{border:`1px solid ${C.line}`}}><option value="">— not in file —</option>{imp.head.map((h,i)=><option key={i} value={i}>{h}</option>)}</select>;
+  return <div className="space-y-4">
+    {edit && <Card style={{borderColor:C.gold,background:C.goldSoft}}>
+      <div className="flex items-start justify-between gap-3 flex-wrap"><div><h3 className="font-semibold" style={{fontFamily:HEAD}}>Sync from the registration website</h3>
+        <p className="text-xs mt-0.5" style={{color:C.muted}}>Export the attendee CSV from the registration site and choose it here. Each sync replaces the list (the website is the source of truth){isAdmin?" and updates delegates registered in Chapter Funds":""}. The file stays on this computer until you apply.</p></div>
+        <div className="flex gap-2"><button onClick={()=>fileRef.current.click()} className="px-3 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{border:`1px solid ${C.line}`,background:"#fff"}}><Upload size={14}/>Choose CSV</button>
+          <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={e=>{ if(e.target.files[0]) onFile(e.target.files[0]); e.target.value=""; }}/>
+          {imp && <button onClick={apply} className="px-3 py-2 rounded-md text-sm font-semibold text-white" style={{background:C.deep}}>Sync {imp.body.length} rows</button>}</div></div>
+      {imp && <div className="mt-3"><div className="text-xs font-semibold mb-2" style={{color:C.ink}}>Match the columns (we guessed — fix any that are wrong):</div>
+        <div className="grid gap-2 grid-cols-2 md:grid-cols-4">{ATT_FIELDS.map(([k,l])=><div key={k}><div className="text-[10px] uppercase tracking-wide mb-0.5" style={{color:C.muted}}>{l}</div>{fieldSel(k)}</div>)}</div></div>}
+      {msg && <div className="text-sm mt-2 font-semibold" style={{color:C.nile}}>{msg}</div>}
+      {data.importedAt && <div className="text-[11px] mt-2" style={{color:C.muted}}>Last sync: {tstr(data.importedAt)} from {data.file}</div>}
+    </Card>}
+    {rows.length===0 ? <Card><p className="text-sm" style={{color:C.muted}}>No attendee list yet.{edit?" Sync the registration CSV above.":" An editor syncs it from the registration website."}</p></Card> : <>
+    <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
+      <Kpi label="Registered" value={rows.length} sub={data.importedAt?`as of ${tstr(data.importedAt)}`:""} tone={C.teal}/>
+      <Kpi label="Delegates" value={rows.filter(r=>r.delegate).length} sub={`${new Set(rows.filter(r=>r.delegate).map(r=>normChapter(r.chapter))).size} chapters`} tone={C.nile}/>
+      <Kpi label="Chapters represented" value={new Set(rows.map(r=>normChapter(r.chapter)).filter(Boolean)).size} tone={C.nile}/>
+      <Kpi label="Dietary needs" value={dietary.length} tone={C.goldInk}/>
+    </div>
+    <div className="grid gap-3 md:grid-cols-3">
+      <Card><h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>By type</h3>{byType.map(([k,n])=><div key={k} className="flex justify-between text-sm"><span>{k}</span><b>{n}</b></div>)}</Card>
+      <Card><h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>Banquet meals</h3>{meals.length?meals.map(([k,n])=><div key={k} className="flex justify-between text-sm"><span>{k}</span><b>{n}</b></div>):<p className="text-sm" style={{color:C.muted}}>No meal column synced.</p>}</Card>
+      <Card><h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>Add-ons</h3>{addons.length?addons.slice(0,10).map(([k,n])=><div key={k} className="flex justify-between text-sm gap-2"><span className="truncate">{k}</span><b>{n}</b></div>):<p className="text-sm" style={{color:C.muted}}>No add-ons column synced.</p>}</Card>
+    </div>
+    {dietary.length>0 && <Card><h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>Dietary needs ({dietary.length}) — share with the hotel</h3>
+      <div className="grid gap-1 md:grid-cols-2 text-sm">{dietary.map(r=><div key={r.id}><b>{r.name}</b> <span style={{color:C.muted}}>· {r.dietary}{r.meal?` · ${r.meal}`:""}</span></div>)}</div></Card>}
+    <Card>
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2 px-3 py-1.5 rounded-md flex-1 min-w-[180px]" style={{border:`1px solid ${C.line}`}}><Search size={14} style={{color:C.muted}}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Name, email, chapter…" className="outline-none text-sm flex-1"/></div>
+        <Select value={type} onChange={setType} options={["All",...types]} w={170}/>
+        <label className="text-xs flex items-center gap-1.5"><input type="checkbox" checked={del} onChange={e=>setDel(e.target.checked)} style={{accentColor:C.deep}}/>Delegates only</label>
+        <button onClick={()=>{ const cols=["name","type","chapter","delegate","status","meal","dietary","addons","email","phone","regId"]; downloadFile([cols.join(","),...filtered.map(r=>cols.map(c=>csvCell(r[c])).join(","))].join("\n"),`attendees_${todayISO()}.csv`,"text/csv"); }} className="ml-auto px-3 py-1.5 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{background:C.chip,color:C.teal}}><Download size={14}/>Export</button>
+      </div>
+      <div className="mt-3 divide-y" style={{borderColor:C.line}}>{filtered.slice(0,250).map(r=><div key={r.id} className="py-2 flex items-start justify-between gap-3 flex-wrap">
+        <div className="min-w-0"><div className="font-semibold text-sm">{r.name} {r.delegate&&<Pill text="Delegate" color={C.nile}/>}</div>
+          <div className="text-xs" style={{color:C.muted}}>{[r.type,r.chapter,r.status,r.meal&&`Meal: ${r.meal}`,r.guestOf&&`Guest of ${r.guestOf}`].filter(Boolean).join(" · ")}</div>
+          {(r.dietary||r.addons) && <div className="text-xs" style={{color:C.muted}}>{[r.dietary&&`Dietary: ${r.dietary}`,r.addons&&`Add-ons: ${r.addons}`].filter(Boolean).join(" · ")}</div>}</div>
+        <div className="flex gap-2 text-xs">{telHref(r.phone)&&<a href={`tel:${telHref(r.phone)}`} className="px-2.5 py-1 rounded-full font-semibold" style={{background:C.chip,color:C.teal}}>Call</a>}{r.email&&<a href={`mailto:${r.email}`} className="px-2.5 py-1 rounded-full font-semibold" style={{background:C.chip,color:C.teal}}>Email</a>}</div>
+      </div>)}</div>
+      {filtered.length>250 && <p className="text-xs mt-2" style={{color:C.muted}}>Showing 250 of {filtered.length} — search to narrow it down.</p>}
+    </Card></>}
+  </div>;
+}
+
+/* ---------------- Staff Briefing ---------------- */
+const SEED_BRIEFING = { sections:[
+  {id:"b1",title:"The basics",body:"66th National Convention · Next Era in Action\nAug 4–8, 2027 · JW Marriott Turnberry Resort & Spa, Miami\nWebsite + registration open Jan 25, 2027.\nUndergrad questions → membershipexperience@deltasig.org"},
+  {id:"b2",title:"Undergraduate delegates",body:"Delegates per chapter, by membership (active + new members) as of January 2027: 50 and under = 1 · 51–99 = 2 · 100+ = 3.\nThe National Fraternity covers delegate registration, hotel and food. Chapters cover travel — the Chapter Leadership Fund can help (ask HQ).\nFly into FLL (closer) or MIA.\nUndergrads beyond the delegate allotment can apply to attend for a flat $600; hotel is not included.\nThe $100 gift card is for delegates only."},
+  {id:"b3",title:"Alumni registration",body:"Registration price: confirm before quoting (being finalized).\nPayment plan: no-interest automatic payments, paid in full by July 1 (pending final approval).\nFirst 100 alumni registrants get a special gift. No group discounts."},
+  {id:"b4",title:"Add-ons and extras",body:"Pre-Con Golf Tournament — Thursday morning, paid add-on, limited space.\nSaturday Alumni Experiences — wine tasting with Justin Baldwin or cigar rolling; limited seats, first come first served + waitlist.\nGuest tours Friday — Little Havana ($100) or Wynwood ($125).\nFez pre-order — $100 with registration, by June 1.\nAlumni Initiate application — $360, submitted before Convention."},
+  {id:"b5",title:"Dress and what to pack",body:"Closing Banquet: relaxed resort attire.\nUndergrads who need a suit: Michelle's Closet with Men's Wearhouse, Thursday 10–6 in Palmetto 7 (need-based support available)."},
+]};
+function BriefingView({data,setData,edit,editor}){
+  const secs=data.sections||[];
+  const set=(s,note)=>setData({...data,sections:s,updatedBy:editor,updatedAt:Date.now()},note);
+  const patch=(id,k,v)=>set(secs.map(x=>x.id===id?{...x,[k]:v}:x));
+  const move=(i,d)=>{ const a=secs.slice(); const j=i+d; if(j<0||j>=a.length) return; [a[i],a[j]]=[a[j],a[i]]; set(a); };
+  return <div className="space-y-4">
+    <p className="text-sm" style={{color:C.muted}}>What every staff member should be able to tell a member. If it's not settled, it says so — don't guess.{data.updatedAt?` Last updated ${tstr(data.updatedAt)} by ${data.updatedBy}.`:""}</p>
+    {edit && <button onClick={()=>set([...secs,{id:uid("b"),title:"New section",body:""}],"Briefing: added a section")} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}><Plus size={15}/>Add section</button>}
+    <div className="grid gap-3 md:grid-cols-2">{secs.map((x,i)=><Card key={x.id}>
+      {edit ? <div className="space-y-2">
+        <div className="flex gap-2 items-center"><input value={x.title} onChange={e=>patch(x.id,"title",e.target.value)} className="flex-1 px-2 py-1 rounded-md font-semibold outline-none" style={{border:`1px solid ${C.line}`}}/>
+          <button onClick={()=>move(i,-1)} className="text-xs px-1.5" style={{color:C.muted}}>↑</button><button onClick={()=>move(i,1)} className="text-xs px-1.5" style={{color:C.muted}}>↓</button>
+          <button onClick={()=>{ if(window.confirm("Delete this section?")) set(secs.filter(y=>y.id!==x.id),`Briefing: removed "${x.title}"`); }} style={{color:C.muted}}><Trash2 size={14}/></button></div>
+        <textarea value={x.body} onChange={e=>patch(x.id,"body",e.target.value)} rows={6} className="w-full text-sm px-2 py-1.5 rounded-md outline-none" style={{border:`1px solid ${C.line}`}}/></div>
+      : <><h3 className="font-bold mb-2" style={{fontFamily:HEAD,color:C.teal}}>{x.title}</h3>
+        <ul className="space-y-1.5">{String(x.body||"").split("\n").filter(l=>l.trim()).map((l,j)=><li key={j} className="text-sm flex gap-2"><span style={{color:C.goldInk}}>•</span><span>{l}</span></li>)}</ul></>}
+    </Card>)}</div>
+  </div>;
+}
+
+/* ---------------- Run of show + good to know ---------------- */
+function RunOfShowView({data,setData,edit,schedule,awards,vips,focusEvent,setFocusEvent,goMap}){
+  const evs=useMemo(()=>schedule.filter(e=>!e.ongoing).sort((a,b)=>a.date.localeCompare(b.date)||timeToMin(a.start)-timeToMin(b.start)),[schedule]);
+  const sel=evs.find(e=>e.id===focusEvent)||null;
+  const all=data.events||{}; const cur=(sel&&all[sel.id])||{cues:[]};
+  const setCur=(v,note)=>setData({...data,events:{...all,[sel.id]:v}},note);
+  const cues=(cur.cues||[]).slice().sort((a,b)=>timeToMin(a.time)-timeToMin(b.time));
+  const setCues=(c,note)=>setCur({...cur,cues:c},note);
+  const evAwards=(awards?.rows||[]).filter(a=>a.event===sel?.id).sort((a,b)=>(Number(a.order)||99)-(Number(b.order)||99));
+  const evVips=(vips?.rows||[]).filter(v=>sel&&String(v.events||"").toLowerCase().includes(sel.name.toLowerCase().slice(0,12)));
+  const byDay={}; evs.forEach(e=>{ (byDay[e.date]=byDay[e.date]||[]).push(e); });
+  const has=e=>{ const x=all[e.id]; return x&&((x.cues||[]).length||x.goodToKnow||x.doors||x.dress||x.staffCall); };
+  const print=()=>{ const w=window.open("","_blank"); if(!w) return; const esc=s=>String(s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+    w.document.write(`<html><head><title>Run of show — ${esc(sel.name)}</title><style>body{font-family:Lato,Arial,sans-serif;color:#1f3936;padding:24px}h1{font-family:Montserrat,Arial;margin:0}table{border-collapse:collapse;width:100%;margin-top:12px}td,th{border:1px solid #ccd;padding:6px;font-size:12px;text-align:left;vertical-align:top}th{background:#e8f0ef}.k{color:#5c6f6c;font-size:12px}</style></head><body>
+      <div class="k">66th National Convention · Run of show</div><h1>${esc(sel.name)}</h1><div class="k">${esc(fmtDate(sel.date))} · ${esc(fmtRange(sel.start,sel.end))} · ${esc((sel.rooms||[]).join(", "))}</div>
+      <p><b>Doors:</b> ${esc(cur.doors)} &nbsp; <b>Staff call:</b> ${esc(cur.staffCall)} &nbsp; <b>Dress:</b> ${esc(cur.dress)}</p><p style="white-space:pre-wrap">${esc(cur.goodToKnow)}</p>
+      <table><tr><th>Time</th><th>Cue</th><th>Who</th><th>AV / mic</th><th>Notes</th></tr>${cues.map(c=>`<tr><td>${esc(fmtTime(c.time))}</td><td>${esc(c.cue)}</td><td>${esc(c.who)}</td><td>${esc(c.av)}</td><td>${esc(c.notes)}</td></tr>`).join("")}</table>
+      ${evAwards.length?`<h3>Awards (in order)</h3><ol>${evAwards.map(a=>`<li><b>${esc(a.award)}</b> — ${esc(a.recipient)} ${a.chapter?`(${esc(a.chapter)})`:""} · presenter: ${esc(a.presenter)} · attending: ${esc(a.attending)}</li>`).join("")}</ol>`:""}
+      </body></html>`); w.document.close(); setTimeout(()=>w.print(),300); };
+  const inp="w-full px-2 py-1.5 text-sm rounded-md outline-none"; const st={border:`1px solid ${C.line}`};
+  return <div className="grid gap-4 lg:grid-cols-[300px_1fr] items-start">
+    <div className="min-w-0"><Card pad={false}><div className="max-h-[70vh] overflow-auto p-2">{Object.entries(byDay).map(([d,list])=><div key={d} className="mb-2">
+      <div className="text-[11px] font-bold uppercase tracking-wide px-2 py-1" style={{color:C.nile}}>{fmtDate(d)}</div>
+      {list.map(e=><button key={e.id} onClick={()=>setFocusEvent(e.id)} className="w-full text-left px-2 py-1.5 rounded-md text-sm flex items-start gap-2" style={{background:sel?.id===e.id?C.chip:"transparent"}}>
+        <span className="w-[54px] flex-shrink-0 text-xs pt-0.5" style={{color:C.muted}}>{fmtTime(e.start)}</span><span className="flex-1">{e.name}</span>{has(e)&&<span className="w-2 h-2 rounded-full mt-1.5" style={{background:C.goldInk}} title="Has a run of show"/>}</button>)}
+    </div>)}</div></Card></div>
+    {!sel ? <Card><p className="text-sm" style={{color:C.muted}}>Pick an event to see its run of show and good-to-know notes. A dot means it has one.</p></Card> :
+    <div className="space-y-4 min-w-0">
+      <Card>
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div><div className="text-[11px] font-bold uppercase tracking-wide" style={{color:C.goldInk}}>{fmtDate(sel.date)} · {fmtRange(sel.start,sel.end)}</div>
+            <h3 className="text-xl font-extrabold" style={{fontFamily:HEAD,color:C.teal}}>{sel.name}</h3>
+            <div className="flex flex-wrap gap-1.5 mt-1">{(sel.rooms||[]).map(r=><button key={r} onClick={()=>goMap(r)} className="text-xs font-semibold px-2 py-0.5 rounded-full flex items-center gap-1" style={{background:C.chip,color:C.nile}}><MapPin size={11}/>{r}</button>)}</div></div>
+          <button onClick={print} className="px-3 py-1.5 rounded-md text-sm font-semibold flex items-center gap-1.5" style={{background:C.chip,color:C.teal}}><FileText size={14}/>Print</button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-3 mt-4">
+          {[["doors","Doors open"],["staffCall","Staff call time"],["dress","Dress"]].map(([k,l])=><Field key={k} label={l}>{edit?<input value={cur[k]||""} onChange={e=>setCur({...cur,[k]:e.target.value})} className={inp} style={st}/>:<div className="text-sm font-semibold">{cur[k]||"—"}</div>}</Field>)}
+        </div>
+        <div className="mt-3"><Field label="Good to know">{edit?<textarea value={cur.goodToKnow||""} onChange={e=>setCur({...cur,goodToKnow:e.target.value})} rows={4} placeholder="Where staff stand, who to call, what attendees ask, setup reminders…" className={inp} style={st}/>
+          :<p className="text-sm whitespace-pre-wrap">{cur.goodToKnow||<span style={{color:C.muted}}>Nothing added yet.</span>}</p>}</Field></div>
+        {sel.description && <p className="text-xs mt-3" style={{color:C.muted}}>{sel.description}</p>}
+      </Card>
+      <Card>
+        <div className="flex items-center justify-between mb-2"><h3 className="font-bold text-sm" style={{fontFamily:HEAD,color:C.teal}}>Run of show</h3>
+          {edit&&<button onClick={()=>setCues([...(cur.cues||[]),{id:uid("q"),time:sel.start||"",cue:"",who:"",av:"",notes:""}],`Run of show: added a cue to ${sel.name}`)} className="text-xs font-semibold flex items-center gap-1" style={{color:C.nile}}><Plus size={13}/>Add cue</button>}</div>
+        {cues.length===0 && <p className="text-sm" style={{color:C.muted}}>No cues yet.</p>}
+        <div className="space-y-1.5">{cues.map(c=> edit ? <div key={c.id} className="grid gap-1.5 grid-cols-[90px_1fr] md:grid-cols-[90px_2fr_1fr_1fr_1fr_24px] items-start">
+            <input type="time" value={c.time||""} onChange={e=>setCues(cues.map(x=>x.id===c.id?{...x,time:e.target.value}:x))} className={inp} style={st}/>
+            {["cue","who","av","notes"].map(k=><input key={k} value={c[k]||""} placeholder={{cue:"What happens",who:"Who",av:"AV / mic / music",notes:"Notes"}[k]} onChange={e=>setCues(cues.map(x=>x.id===c.id?{...x,[k]:e.target.value}:x))} className={inp} style={st}/>)}
+            <button onClick={()=>setCues(cues.filter(x=>x.id!==c.id))} style={{color:C.muted}}><Trash2 size={14}/></button></div>
+          : <div key={c.id} className="flex gap-3 py-1.5" style={{borderTop:`1px solid ${C.line}`}}><span className="w-[64px] flex-shrink-0 text-xs font-bold pt-0.5" style={{color:C.goldInk,fontFamily:HEAD}}>{fmtTime(c.time)}</span>
+              <div className="flex-1"><div className="text-sm font-semibold">{c.cue}</div><div className="text-xs" style={{color:C.muted}}>{[c.who,c.av,c.notes].filter(Boolean).join(" · ")}</div></div></div>)}</div>
+      </Card>
+      {evAwards.length>0 && <Card><h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>Awards presented here (in order)</h3>
+        <ol className="space-y-1.5 text-sm list-decimal pl-5">{evAwards.map(a=><li key={a.id}><b>{a.award}</b> — {a.recipient||"TBD"}{a.chapter?` (${a.chapter})`:""}<span className="text-xs" style={{color:C.muted}}> · presenter {a.presenter||"TBD"} · attending: {a.attending||"Unknown"}{a.certificate?` · certificate ${a.certificate.toLowerCase()}`:""}</span></li>)}</ol></Card>}
+      {evVips.length>0 && <Card><h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>VIPs / speakers</h3>{evVips.map(v=><div key={v.id} className="text-sm"><b>{v.name}</b> <span style={{color:C.muted}}>· {v.role} · {v.callTime||"call time TBD"}{v.assigned?` · host ${v.assigned}`:""}</span></div>)}</Card>}
+    </div>}
+  </div>;
+}
+
+/* ---------------- Issue log ---------------- */
+const ISSUE_CATS=["AV / tech","Room setup","Food & beverage","Temperature","Cleaning","Attendee need","Medical / safety","Other"];
+function IssuesView({me,edit,canEditRole,goMap,onCount}){
+  const [issues,setIssues]=useState(null); const [err,setErr]=useState(""); const [filter,setFilter]=useState("Open");
+  const [form,setForm]=useState({title:"",room:"",category:"AV / tech",priority:"Normal",details:""}); const [busy,setBusy]=useState(false); const [ok,setOk]=useState("");
+  const load=async()=>{ const {issues,error}=await listIssues(); if(error) setErr("Couldn't load issues — check your connection, or the Dec 2026 Ops SQL hasn't been run yet."); else { setErr(""); setIssues(issues); } };
+  useEffect(()=>{ load(); const off=subscribeIssues(()=>load()); return off; },[]);
+  useEffect(()=>{ if(issues&&onCount) onCount(issues.filter(i=>i.status!=="Fixed").length); },[issues]);
+  const submit=async()=>{ if(!form.title.trim()) return; setBusy(true); setOk("");
+    const {error}=await addIssue({...form,title:form.title.trim(),reporter:me.name||me.email}); setBusy(false);
+    if(error){ setErr(navigator.onLine?"Couldn't send that — try again.":"No connection — your report is still here. Send it when you're back online."); return; }
+    setForm({title:"",room:"",category:form.category,priority:"Normal",details:""}); setOk("Reported. Editors see it right away."); load(); };
+  const upd=async(i,f)=>{ const {error}=await updateIssue(i.id,f); if(error) setErr("Couldn't update that issue."); else load(); };
+  const mine=i=>String(i.created_by||"").toLowerCase()===String(me.email||"").toLowerCase();
+  const list=(issues||[]).filter(i=>filter==="All"?true:filter==="Mine"?mine(i):filter==="Open"?i.status!=="Fixed":i.status===filter)
+    .sort((a,b)=>(a.status==="Fixed")-(b.status==="Fixed")||(b.priority==="Urgent")-(a.priority==="Urgent")||new Date(b.created_at)-new Date(a.created_at));
+  const ago=t=>{ const m=Math.round((Date.now()-new Date(t).getTime())/60000); return m<1?"just now":m<60?`${m} min ago`:m<1440?`${Math.round(m/60)} hr ago`:tstr(new Date(t).getTime()); };
+  const inp="w-full px-3 py-2 rounded-lg text-sm outline-none"; const st={border:`1px solid ${C.line}`,background:"#fff"};
+  return <div className="space-y-4">
+    <SectionTitle sub="Something broken, missing or wrong? Report it here — editors see it instantly and mark it fixed.">Issues</SectionTitle>
+    {err && <div className="text-sm px-4 py-2.5 rounded-lg" style={{background:"#fdf0ea",color:C.neg}}>{err}</div>}
+    <Card>
+      <h3 className="font-bold text-sm mb-3" style={{fontFamily:HEAD,color:C.teal}}>Report an issue</h3>
+      {form.category==="Medical / safety" && <div className="text-sm font-semibold px-3 py-2 rounded-md mb-3" style={{background:"#fdf0ea",color:C.neg}}>For anything serious, call hotel security first — dial 0 from any house phone — then notify Diane Larson or Andrew Thomas.</div>}
+      <div className="grid gap-2 md:grid-cols-2">
+        <input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} placeholder="What's wrong? (e.g. Projector out in Palmetto 3)" className={inp} style={st}/>
+        <input value={form.room} onChange={e=>setForm({...form,room:e.target.value})} placeholder="Where?" list="issue-rooms" className={inp} style={st}/>
+        <datalist id="issue-rooms">{ROOM_LIST.map(r=><option key={r} value={r}/>)}</datalist>
+        <select value={form.category} onChange={e=>setForm({...form,category:e.target.value})} className={inp} style={st}>{ISSUE_CATS.map(c=><option key={c}>{c}</option>)}</select>
+        <div className="flex rounded-lg overflow-hidden" style={{border:`1px solid ${C.line}`}}>{["Normal","Urgent"].map(p=><button key={p} onClick={()=>setForm({...form,priority:p})} className="flex-1 py-2 text-sm font-semibold" style={{background:form.priority===p?(p==="Urgent"?C.neg:C.deep):"#fff",color:form.priority===p?"#fff":C.teal}}>{p}</button>)}</div>
+        <textarea value={form.details} onChange={e=>setForm({...form,details:e.target.value})} rows={2} placeholder="Details (optional)" className={inp+" md:col-span-2"} style={st}/>
+      </div>
+      <div className="flex items-center gap-3 mt-3"><button onClick={submit} disabled={busy||!form.title.trim()} className="px-4 py-2.5 rounded-lg text-sm font-semibold text-white flex items-center gap-2" style={{background:C.deep,opacity:form.title.trim()?1:.5}}>{busy?<Loader2 size={15} className="animate-spin"/>:<Megaphone size={15}/>}Report</button>{ok&&<span className="text-sm" style={{color:C.pos}}>{ok}</span>}</div>
+    </Card>
+    <div className="flex gap-1.5 flex-wrap">{["Open","In progress","Fixed","Mine","All"].map(f=><button key={f} onClick={()=>setFilter(f)} className="px-3 py-1.5 rounded-full text-sm font-semibold" style={{background:filter===f?C.deep:"#fff",color:filter===f?"#fff":C.teal,border:`1px solid ${filter===f?C.deep:C.line}`}}>{f}{f==="Open"&&issues?` (${issues.filter(i=>i.status!=="Fixed").length})`:""}</button>)}</div>
+    {!issues ? <Card><div className="text-sm flex items-center gap-2" style={{color:C.muted}}><Loader2 size={15} className="animate-spin"/>Loading…</div></Card> :
+     list.length===0 ? <Card><p className="text-sm" style={{color:C.muted}}>Nothing here.</p></Card> :
+     <div className="space-y-2">{list.map(i=>{ const can=canEditRole||mine(i);
+      return <Card key={i.id} style={{borderLeft:`4px solid ${i.status==="Fixed"?C.pos:i.priority==="Urgent"?C.neg:C.gold}`}}>
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold">{i.title}</span>{i.priority==="Urgent"&&<Pill text="Urgent" color={C.neg}/>}<Pill text={i.status} color={{Fixed:C.pos,"In progress":C.warn}[i.status]||C.goldInk}/></div>
+            <div className="text-xs mt-0.5 flex items-center gap-2 flex-wrap" style={{color:C.muted}}>{i.room&&<button onClick={()=>goMap(i.room)} className="flex items-center gap-1 underline decoration-dotted" style={{color:C.nile}}><MapPin size={11}/>{i.room}</button>}<span>{i.category}</span><span>· {i.reporter||i.created_by} · {ago(i.created_at)}</span>{i.assigned_to&&<span>· on it: <b>{i.assigned_to}</b></span>}</div>
+            {i.details && <p className="text-sm mt-1.5 whitespace-pre-wrap">{i.details}</p>}
+            {i.resolution && <p className="text-sm mt-1.5" style={{color:C.pos}}>Fixed: {i.resolution}{i.resolved_by?` — ${i.resolved_by}`:""}</p>}
+          </div>
+          {can && i.status!=="Fixed" && <div className="flex flex-col gap-1.5 items-end">
+            {canEditRole && !i.assigned_to && <button onClick={()=>upd(i,{assigned_to:me.name||me.email,status:"In progress"})} className="text-xs font-semibold px-2.5 py-1 rounded-full" style={{background:C.chip,color:C.teal}}>I'm on it</button>}
+            <button onClick={()=>{ const r=window.prompt("What fixed it? (optional)")||""; upd(i,{status:"Fixed",resolution:r,resolved_by:me.name||me.email,resolved_at:new Date().toISOString()}); }} className="text-xs font-semibold px-2.5 py-1 rounded-full text-white" style={{background:C.pos}}>Mark fixed</button>
+          </div>}
+          {can && i.status==="Fixed" && <button onClick={()=>upd(i,{status:"Open",resolution:null,resolved_at:null})} className="text-xs underline" style={{color:C.muted}}>Reopen</button>}
+        </div>
+      </Card>; })}</div>}
+  </div>;
+}
+
+/* ---------------- Containers: Info + Ops ---------------- */
+function SubTabs({subs,sub,setSub}){ return <div className="flex gap-1 overflow-x-auto rounded-lg p-1 mb-5" style={{background:C.chip,width:"fit-content",maxWidth:"100%"}}>
+  {subs.map(s=><button key={s.id} onClick={()=>setSub(s.id)} className="px-3 py-1.5 rounded-md text-sm font-semibold whitespace-nowrap" style={{background:sub===s.id?"#fff":"transparent",color:C.teal,boxShadow:sub===s.id?"0 1px 2px #0002":"none"}}>{s.label}</button>)}</div>; }
+function InfoSection({briefing,setBriefing,faq,setFaq,edit,editor}){
+  const [sub,setSub]=useState("briefing");
+  return <div>
+    <SubTabs subs={[{id:"briefing",label:"Staff Briefing"},{id:"faq",label:"FAQ — on site"}]} sub={sub} setSub={setSub}/>
+    {sub==="briefing" && <><SectionTitle sub="Settled answers for member questions — read before the February prep meetings.">Staff Briefing</SectionTitle><BriefingView data={briefing} setData={setBriefing} edit={edit} editor={editor}/></>}
+    {sub==="faq" && <Faq faq={faq} setFaq={setFaq} admin={edit}/>}
+  </div>;
+}
+function OpsSection(p){
+  const subs=[{id:"ros",label:"Run of Show"},{id:"awards",label:"Awards"},{id:"vips",label:"VIPs & Speakers"},{id:"shipping",label:"Shipping"},{id:"attendees",label:"Attendees"},{id:"staffplan",label:"Staff Plan"},
+    ...(p.isAdmin?[{id:"contracts",label:"Vendors & Contracts"},{id:"beo",label:"Event Orders"}]:[])];
+  const sub=p.sub, setSub=p.setSub;
+  const ctx={schedule:p.schedule, people:p.people, goMap:p.goMap, myName:p.myName};
+  const T={ros:["Run of Show","Minute-by-minute cues, good-to-know notes and the awards for each event. Print one for backstage."],awards:["Awards","Every award, its recipient, when it's presented and whether it's ready."],
+    vips:["VIPs & Speakers","Arrivals, rooms, pickups, call times and who's hosting each guest."],shipping:["Shipping","Every box: what's in it, where it is, where it goes."],attendees:["Attendees","Synced from the registration website."],
+    staffplan:["",""],contracts:["Vendors & Contracts","Contract status, deposits, insurance certificates and the next deadline for each vendor. Admin only."],beo:["Event Orders","Hotel food and beverage orders: menus, guarantees, count deadlines and the F&B minimum. Admin only."]};
+  return <div>
+    <SubTabs subs={subs} sub={sub} setSub={setSub}/>
+    {sub!=="staffplan" && <SectionTitle sub={T[sub][1]}>{T[sub][0]}</SectionTitle>}
+    {sub==="ros" && <RunOfShowView data={p.ros} setData={p.setRos} edit={p.edit} schedule={p.schedule} awards={p.awards} vips={p.vips} focusEvent={p.rosEvent} setFocusEvent={p.setRosEvent} goMap={p.goMap}/>}
+    {sub==="awards" && <AwardsView data={p.awards} setData={p.setAwards} edit={p.edit} ctx={ctx}/>}
+    {sub==="vips" && <VipsView data={p.vips} setData={p.setVips} edit={p.edit} ctx={ctx}/>}
+    {sub==="shipping" && <ShippingView data={p.shipping} setData={p.setShipping} edit={p.edit} ctx={ctx}/>}
+    {sub==="attendees" && <AttendeesView data={p.attendees} setData={p.setAttendees} edit={p.edit} isAdmin={p.isAdmin} funds={p.funds} setFunds={p.setFunds}/>}
+    {sub==="staffplan" && <StaffPlan people={p.people} blocks={p.blocks} setBlocks={p.setBlocks} schedule={p.schedule} admin={p.edit} defaultPerson={p.myName}/>}
+    {sub==="contracts" && p.isAdmin && <ContractsView data={p.contracts} setData={p.setContracts} edit={p.edit} ctx={ctx} expenses={p.expenses}/>}
+    {sub==="beo" && p.isAdmin && <BeoView data={p.beo} setData={p.setBeo} edit={p.edit} ctx={ctx} attendees={p.attendees}/>}
+  </div>;
+}
+
 /* ============================== MY DAY ================================== */
 /* The staff home screen for convention week: pick your name once, then see
    right now / up next / the rest of your day, with rooms that open the map. */
-function MyDay({me,people,blocks,schedule,vendors,goMap,go,edit}){
+function MyDay({me,people,blocks,schedule,vendors,goMap,go,edit,ros,vips,goRos}){
   const names = useMemo(()=>people.map(p=>p.name).sort(),[people]);
   const [person,setPerson]=useState(()=>{ const m=matchPerson(people,me); if(m) return m; try{ const s=localStorage.getItem("hub_myname"); if(s&&people.some(p=>p.name===s)) return s; }catch(e){} return ""; });
   const choose=(n)=>{ setPerson(n); try{ localStorage.setItem("hub_myname",n); }catch(e){} };
@@ -3782,11 +4296,11 @@ function MyDay({me,people,blocks,schedule,vendors,goMap,go,edit}){
   const now = nowHHMM();
 
   const items = useMemo(()=>{ if(!person) return [];
-    const bl = blocks.filter(b=>b.person===person && b.date===day).map(b=>({id:b.id,kind:b.kind||"duty",label:b.label||"(untitled)",start:b.start,end:b.end,rooms:(b.rooms||[]).filter(r=>String(r).trim()),src:"plan"}));
+    const bl = blocks.filter(b=>b.person===person && b.date===day).map(b=>({id:b.id,kind:b.kind||"duty",label:b.label||"(untitled)",start:b.start,end:b.end,rooms:(b.rooms||[]).filter(r=>String(r).trim()),src:"plan",eventId:b.eventId||(schedule.find(e=>!e.ongoing&&e.date===day&&e.name.trim().toLowerCase()===String(b.label||"").trim().toLowerCase())||{}).id}));
     const labels = new Set(bl.map(b=>b.label.trim().toLowerCase()+"|"+b.start));
     const ev = schedule.filter(e=>!e.ongoing && e.date===day && (e.assignees||[]).includes(person))
       .filter(e=>!labels.has(e.name.trim().toLowerCase()+"|"+e.start))
-      .map(e=>({id:e.id,kind:"event",label:e.name,start:e.start,end:e.end,rooms:(e.rooms||[]).filter(r=>String(r).trim()),allDay:e.allDay,src:"event",note:e.setup}));
+      .map(e=>({id:e.id,kind:"event",label:e.name,start:e.start,end:e.end,rooms:(e.rooms||[]).filter(r=>String(r).trim()),allDay:e.allDay,src:"event",note:e.setup,eventId:e.id}));
     return [...bl,...ev].sort((a,b)=>timeToMin(a.start)-timeToMin(b.start));
   },[person,day,blocks,schedule]);
   const live = isLive && day===today;
@@ -3798,6 +4312,8 @@ function MyDay({me,people,blocks,schedule,vendors,goMap,go,edit}){
   const staffOffice = schedule.find(e=>/staff office/i.test(e.name));
   const keyPeople = people.filter(p=>p.leadership && telHref(p.contact)).slice(0,5);
   const hotelContacts = vendors.filter(v=>v.type==="Hotel" && telHref(v.phone)).slice(0,2);
+  const hasRos=(id)=>{ const x=(ros?.events||{})[id]; return !!(x&&((x.cues||[]).length||x.goodToKnow)); };
+  const myVips=(vips?.rows||[]).filter(v=>person&&(v.assigned===person||v.pickupBy===person));
   const until=(t)=>{ const d=timeToMin(t)-m; return d<60?`in ${d} min`:`in ${Math.floor(d/60)} hr${d%60?` ${d%60} min`:""}`; };
 
   const RoomLinks=({rooms})=> <div className="flex flex-wrap gap-1.5 mt-1.5">{rooms.map(r=> roomZones(r).length||resortSpot(r)
@@ -3809,6 +4325,7 @@ function MyDay({me,people,blocks,schedule,vendors,goMap,go,edit}){
       <div className="flex items-center gap-2 flex-wrap"><span className="font-semibold text-sm" style={{color:C.ink}}>{i.label}</span><Pill text={{event:"Event",duty:"Duty",floating:"Floating"}[i.kind]||i.kind} color={BLOCK_KIND_COLOR[i.kind]||C.muted}/>{hl&&<Pill text="Now" color={C.goldInk}/>}</div>
       {i.note && <div className="text-xs mt-0.5" style={{color:C.muted}}>Setup: {i.note}</div>}
       {i.rooms.length>0 && <RoomLinks rooms={i.rooms}/>}
+      {i.eventId && goRos && <button onClick={()=>goRos(i.eventId)} className="mt-1.5 text-xs font-semibold flex items-center gap-1" style={{color:C.nile}}><FileText size={12}/>{hasRos(i.eventId)?"Run of show + good to know":"Event details"}</button>}
     </div></div>;
 
   return <div className="space-y-5">
@@ -3849,6 +4366,14 @@ function MyDay({me,people,blocks,schedule,vendors,goMap,go,edit}){
         {ongoingMine.length>0 && <div className="mt-3 pt-3" style={{borderTop:`1px solid ${C.line}`}}><div className="text-[11px] font-bold uppercase tracking-wide mb-1" style={{color:C.muted}}>You also cover (open all day)</div>
           {ongoingMine.map(e=><div key={e.id} className="text-sm py-1"><b>{e.name}</b>{(e.rooms||[]).length>0&&<RoomLinks rooms={e.rooms}/>}</div>)}</div>}
       </Card>
+
+      {myVips.length>0 && <Card>
+        <h3 className="font-bold text-sm mb-2" style={{fontFamily:HEAD,color:C.teal}}>Guests you're hosting or picking up</h3>
+        <div className="space-y-2">{myVips.map(v=><div key={v.id} className="text-sm flex items-start justify-between gap-3"><div><b>{v.name}</b> <span style={{color:C.muted}}>· {v.role}</span>
+          <div className="text-xs" style={{color:C.muted}}>{[v.arriveDate&&`Arrives ${shortDate(v.arriveDate)}${v.arriveTime?" "+fmtTime(v.arriveTime):""}`,v.arriveFlight,v.pickupBy===person&&"You're picking up",v.callTime&&`Call: ${v.callTime}`,v.room&&`Room ${v.room}`].filter(Boolean).join(" · ")}</div></div>
+          {telHref(v.phone)&&<a href={`tel:${telHref(v.phone)}`} className="px-3 py-1.5 rounded-full text-xs font-semibold flex items-center gap-1 flex-shrink-0" style={{background:C.deep,color:"#fff"}}><Phone size={12}/>Call</a>}</div>)}</div>
+        <button onClick={()=>go("vips")} className="text-xs font-semibold mt-2" style={{color:C.nile}}>All VIPs & speakers →</button>
+      </Card>}
 
       {live && hotelNow.length>0 && <Card>
         <div className="flex items-center justify-between"><h3 className="font-bold text-sm" style={{fontFamily:HEAD,color:C.teal}}>Happening in the hotel right now</h3><button onClick={()=>goMap(null)} className="text-xs font-semibold flex items-center gap-1" style={{color:C.nile}}><MapIcon size={13}/>Open map</button></div>
@@ -4011,7 +4536,9 @@ function Root(){
   },[]);
   const email = session?.user?.email || "";
   useEffect(()=>{ if(!session){ setMe(undefined); return; } let on=true; setMe(undefined); setMeErr(false);
-    getMe(email).then(({me,error})=>{ if(!on) return; if(error){ setMeErr(true); setMe(null); } else setMe(me||null); });
+    getMe(email).then(({me,error})=>{ if(!on) return;
+      if(error){ const cached=meCacheLoad(email); if(cached){ setMe(cached); return; } setMeErr(true); setMe(null); }
+      else { if(me) meCacheSave(me); setMe(me||null); } });
     return ()=>{ on=false; }; },[email]);
   if(session===undefined) return <Splash/>;
   if(!session) return <SignInScreen/>;

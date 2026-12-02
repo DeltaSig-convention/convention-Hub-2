@@ -69,7 +69,7 @@ export async function verifyCode(email, token){
 }
 /* Fallback for the old shared admin login (hub@deltasig.org + password). */
 export async function signInWithPassword(password, email){ return supabase.auth.signInWithPassword({ email: email || SHARED_EMAIL, password }); }
-export async function signOut(){ return supabase.auth.signOut(); }
+export async function signOut(){ clearOffline(); return supabase.auth.signOut(); }
 
 /* ---------------- access list ---------------- */
 export async function getMe(email){
@@ -115,3 +115,37 @@ export async function anonCanRead(key){
     return (data||[]).length > 0;
   } catch(e){ return false; }
 }
+
+/* ---------------- issue log (hub_issues table) ---------------- */
+export async function listIssues(){
+  const { data, error } = await supabase.from("hub_issues").select("*").order("created_at", { ascending:false }).limit(500);
+  return { issues: data||[], error };
+}
+export async function addIssue(issue){
+  const { data, error } = await supabase.from("hub_issues").insert(issue).select("*").maybeSingle();
+  return { issue: data, error };
+}
+export async function updateIssue(id, fields){
+  const { data, error } = await supabase.from("hub_issues").update({ ...fields, updated_at: new Date().toISOString() }).eq("id", id).select("*").maybeSingle();
+  return { issue: data, error };
+}
+export function subscribeIssues(onChange){
+  const ch = supabase.channel("issues-live")
+    .on("postgres_changes", { event:"*", schema:"public", table:"hub_issues" }, (p)=>onChange(p))
+    .subscribe();
+  return ()=>{ try{ supabase.removeChannel(ch); }catch(e){} };
+}
+
+/* ---------------- offline copy ----------------
+   The last data this phone loaded is kept on the phone (never budget data), so the
+   schedule, map, contacts, run of show etc. still open if the hotel wifi drops. */
+const CACHE_KEY = "hub_offline_v1";
+export function cacheSave(email, rows){
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify({ email, at: Date.now(), rows })); } catch(e) {}
+}
+export function cacheLoad(email){
+  try { const c = JSON.parse(localStorage.getItem(CACHE_KEY) || "null"); return c && c.email === email ? c : null; } catch(e){ return null; }
+}
+export function meCacheSave(me){ try { localStorage.setItem("hub_me_v1", JSON.stringify(me)); } catch(e) {} }
+export function meCacheLoad(email){ try { const m = JSON.parse(localStorage.getItem("hub_me_v1") || "null"); return m && m.email && m.email.toLowerCase() === String(email||"").toLowerCase() ? m : null; } catch(e){ return null; } }
+export function clearOffline(){ try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem("hub_me_v1"); } catch(e) {} }

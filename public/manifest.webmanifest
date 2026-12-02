@@ -1,0 +1,9 @@
+{
+  "name": "Convention Hub — Delta Sigma Phi Convention Florida 2027",
+  "short_name": "Conv Hub",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#fffaf4",
+  "theme_color": "#0a3e3b",
+  "icons": [{ "src": "/brand/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }]
+}

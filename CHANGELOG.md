@@ -1,3 +1,32 @@
+# Ops release — Dec 2, 2026 (add-on to the staff release below; same zip)
+
+**Run `supabase/03_ops_and_issues.sql` after `02_staff_signin.sql`.** New files: `src/main.jsx` (replace),
+`public/sw.js`, `public/manifest.webmanifest`, `supabase/03_ops_and_issues.sql`.
+
+- **Tabs now:** My Day · Schedule · Map · Issues · Contacts · Info (Staff Briefing + FAQ) · Ops · Budget + Access (admin).
+- **Ops → Run of Show:** for each event — doors, staff call, dress, good-to-know notes, minute-by-minute cues
+  (time, cue, who, AV/mic, notes), the awards presented there in order, and the VIPs appearing. Print view for
+  backstage. "Run of show" links on every Schedule event and on My Day.
+- **Ops → Awards:** award, recipient, chapter, session, order, attending, presenter, certificate and plaque status.
+- **Ops → VIPs & Speakers:** arrivals, flights, pickup, room, call time + green room, staff host, departure.
+  "Only people I'm hosting" filter; hosts see their guests on My Day.
+- **Ops → Shipping:** every box — contents, carrier + tracking link (UPS/FedEx/USPS), status, destination room.
+- **Ops → Attendees:** sync the registration website's CSV (match columns once; it remembers nothing private
+  beyond the list). Counts by type, delegates, chapters, banquet meals, add-ons, dietary needs; search;
+  call/email; export. Each sync replaces the list and updates delegates registered in Chapter Funds (admin).
+- **Ops → Vendors & Contracts (admin):** status, insurance certificate, contract total, deposit/balance due and
+  paid, next deadline, budget line + variance, contract link. Seeded with the 7 known vendors (no amounts).
+- **Ops → Event Orders (admin):** hotel orders per meal/reception — menu, count basis (live from attendees),
+  guarantee, count due (defaults to 3 days before), price, service + tax, F&B minimum met/short.
+- **Info → Staff Briefing:** editable sections of settled answers for member questions (seeded; pending
+  items say so).
+- **Issues:** anyone signed in reports a problem (where, category, urgent) from their phone; editors see it live,
+  take it ("I'm on it") and mark it fixed with a note. Medical/safety shows the call-security-first reminder.
+- **Offline:** the Hub opens and shows the last-loaded schedule, map, contacts, run of show, etc. when the wifi
+  drops (never budget data); a banner says it's a saved copy. Add to home screen for an app-like icon.
+- **Access rules are now one table** (`hub_key_access`): each data area's read/write role lives in a row, so
+  future features don't need new policy SQL.
+
 # Staff release — Dec 2, 2026 (convention brand, sign-in, My Day, map, Chapter Funds, schedule update)
 
 **Do the steps in SETUP_Dec2026.md in order — run the SQL before uploading the code.**

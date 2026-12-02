@@ -1,6 +1,6 @@
 # Convention Hub — Dec 2, 2026 staff release: setup steps
 
-About 30 minutes. Do these **in order**. Step 2 must happen before step 4, or nobody can sign in.
+About 35 minutes. Do these **in order**. Step 2 must happen before step 4, or nobody can sign in.
 
 ## 1. Make the GitHub repo private (2 min, recommended today)
 The repo is public, and `src/App.jsx` has the budget built in.
@@ -12,6 +12,8 @@ Netlify keeps deploying as long as its GitHub connection can still see the repo 
    (`thomas@deltasig.org`) and the shared login (`hub@deltasig.org`). Change them if needed.
 2. Supabase → your project → **SQL Editor** → **New query** → paste the whole file → **Run**.
 3. The last result lists the database rules on `kv`. You should see only four: *kv read, kv insert, kv update, kv delete*.
+4. **New query** again → paste all of `supabase/03_ops_and_issues.sql` → **Run**. The result should list four
+   `kv` rules and four `hub_issues` rules. (If you already ran 02 earlier, just run 03.)
 
 From this moment the old live site can't read data without a sign-in, so do steps 3–4 right away.
 
@@ -32,9 +34,9 @@ From this moment the old live site can't read data without a sign-in, so do step
 
 ## 4. Upload the code to GitHub (10 min)
 In GitHub Desktop (or the website), copy these into the repo, keeping the folders:
-- Replace: `index.html`, `src/App.jsx`, `src/supabase.js`, `CHANGELOG.md`
-- Add: `src/schedulePatchDec2.js`, `supabase/02_staff_signin.sql`, `SETUP_Dec2026.md`,
-  `public/brand/` (4 images), `public/maps/` (2 images)
+- Replace: `index.html`, `src/App.jsx`, `src/supabase.js`, `src/main.jsx`, `CHANGELOG.md`
+- Add: `src/schedulePatchDec2.js`, `supabase/02_staff_signin.sql`, `supabase/03_ops_and_issues.sql`, `SETUP_Dec2026.md`,
+  `public/sw.js`, `public/manifest.webmanifest`, `public/brand/` (4 images), `public/maps/` (2 images)
 Commit → push. Netlify rebuilds in ~2 minutes.
 
 ## 5. First sign-in and setup (10 min)
@@ -43,7 +45,11 @@ Commit → push. Netlify rebuilds in ~2 minutes.
 3. **Schedule** → the gold **Dec 2, 2026 schedule update** banner → review → **Apply to live schedule**.
 4. **Budget → Chapter Funds** → **Choose CSV** → pick `Chapter_Funds_Open_Chapters.csv` → check the counts
    (76 chapters, 18 HQ-run, 16 agreement outstanding) → **Apply to live data**.
-5. **Access** → add people. Use the same name as their card in Contacts so My Day opens on their schedule.
+5. **Ops → Attendees** → **Choose CSV** with the registration export (once registration opens) → check the
+   column matches → **Sync**. Re-sync whenever you want fresh numbers.
+6. **Ops → Vendors & Contracts** and **Event Orders** → fill in amounts and dates as contracts come in.
+7. **Info → Staff Briefing** → review the seeded sections; fix anything that has changed.
+8. **Access** → add people. Use the same name as their card in Contacts so My Day opens on their schedule.
    Paste a list with "Add a list at once" (`email, name, role` per line). Staff for most people;
    Editor for the few who change the schedule; Admin only for budget owners.
 
@@ -52,3 +58,5 @@ Commit → push. Netlify rebuilds in ~2 minutes.
 - **"You're signed in, but not on the staff list"** → add that email in Access (or in the `hub_users` table).
 - **No email arrives** → check spam; then step 3 (SMTP). Codes expire after an hour.
 - **"Your last change … wasn't saved"** → someone else saved that area first. Their version is on screen; redo your change.
+- **Issues tab says it can't load** → `03_ops_and_issues.sql` hasn't been run.
+- **Staff see an old version after an update** → close and reopen the Hub once (the offline copy refreshes itself).
