@@ -6,17 +6,20 @@ import * as SchedNov5 from "./schedulePatch.js";
 import * as SchedNov10 from "./schedulePatchNov10.js";
 import * as SchedDec2 from "./schedulePatchDec2.js";
 import * as SchedDec16 from "./schedulePatchDec16.js";
+import * as SchedDec16b from "./schedulePatchDec16b.js";
 import * as BudgetNov5 from "./budgetPatch.js";
 import * as BudgetNov10 from "./budgetPatchNov10.js";
 import * as BudgetNov18 from "./budgetPatchNov18.js";
 import * as BudgetNov18b from "./budgetPatchNov18b.js";
 import * as BudgetNov19 from "./budgetPatchNov19.js";
+import * as BudgetDec16 from "./budgetPatchDec16.js";
 /* One-time updates, applied in order. Each banner appears only after the ones before it are applied. */
 const SCHEDULE_PATCHES = [
   { id: SchedNov5.PATCH_ID, label: SchedNov5.PATCH_LABEL, preview: SchedNov5.previewSchedulePatch },
   { id: SchedNov10.PATCH_ID, label: SchedNov10.PATCH_LABEL, preview: SchedNov10.previewSchedulePatch },
   { id: SchedDec2.PATCH_ID, label: SchedDec2.PATCH_LABEL, preview: SchedDec2.previewSchedulePatch },
   { id: SchedDec16.PATCH_ID, label: SchedDec16.PATCH_LABEL, preview: SchedDec16.previewSchedulePatch },
+  { id: SchedDec16b.PATCH_ID, label: SchedDec16b.PATCH_LABEL, preview: SchedDec16b.previewSchedulePatch },
 ];
 const BUDGET_PATCHES = [
   { id: BudgetNov5.BUDGET_PATCH_ID, label: BudgetNov5.BUDGET_PATCH_LABEL, preview: BudgetNov5.previewBudgetPatch,
@@ -28,7 +31,9 @@ const BUDGET_PATCHES = [
   { id: BudgetNov18b.BUDGET_PATCH_ID, label: BudgetNov18b.BUDGET_PATCH_LABEL, preview: BudgetNov18b.previewBudgetPatch,
     blurb: "The Fraternity no longer pays undergrad travel: removes any airfare line and renames the category to “Undergraduate Delegate Hotel & Meals”. No dollar change." },
   { id: BudgetNov19.BUDGET_PATCH_ID, label: BudgetNov19.BUDGET_PATCH_LABEL, preview: BudgetNov19.previewBudgetPatch,
-    blurb: "J. Christopher's method (call 11/19/26): direct costs of educational segments at 100%; every other undergrad cost at the educational % of programming proper (Fri 9 AM–Sat 5 PM, meals and breaks excluded). Foundation-paid lines are funded directly and stay out. Income is not changed." },
+    blurb: "J. Christopher's method (call 11/19/26): direct costs of educational segments at 100%; every other undergrad cost at the educational % of programming proper (Fri 9 AM–Sat 5 PM, meals and breaks excluded). Foundation-paid lines are funded directly and stay out. Income is not changed." },,
+  { id: BudgetDec16.BUDGET_PATCH_ID, label: BudgetDec16.BUDGET_PATCH_LABEL, preview: BudgetDec16.previewBudgetPatch,
+    blurb: "MODS contract signed Dec 15 ($3,380; $390 deposit paid, $2,990 due Jul 30, 2027). Moves the $3,380 from Educational Sessions to the Explore line (no net change), logs the deposit in the Expense Tracker, and renames the Saturday service line (HandsOn shelved). Nothing is saved until you apply." }
 ];
 /* First patch in the list that isn't applied yet (patches with nothing to change count as done). */
 function nextPatch(list, meta, pendingOf){
@@ -2423,10 +2428,10 @@ function regSummary(r){
   return bits.join(" · ");
 }
 function exportRegistrationSheet(schedule){
-  const cols=["Session","Day","Start","End","Location","On registration form","Track","Group (pick one)",...REG_TYPES.map(([,l])=>l),"Capacity","Session cutoff","Live stream","Short description","Full description","Notes"];
+  const cols=["Session","Day","Start","End","Location","On registration form","Track","Group (pick one)",...REG_TYPES.map(([,l])=>l),"Capacity","Session cutoff","Live stream","Dress","Short description","Full description","Notes"];
   const rows=[...schedule].filter(e=>!/staff only|private|invitation/i.test(e.audience||"")).sort((a,b)=>(a.ongoing?"0":a.date+a.start).localeCompare(b.ongoing?"0":b.date+b.start)).map(e=>{ const r=e.reg||BLANK_REG; return [
     e.name, e.ongoing?"All convention":e.date, e.ongoing?"":e.start, e.ongoing?"":e.end, (e.rooms||[]).join("; "), r.registrable?"Yes":"No (info only)", r.track, r.group,
-    ...REG_TYPES.map(([k])=>r.registrable?regCellLabel(r.matrix?.[k]):""), r.capacity, r.cutoff, r.livestream?"Yes":"", e.shortDescription||"", e.description||"", r.note||"" ]; });
+    ...REG_TYPES.map(([k])=>r.registrable?regCellLabel(r.matrix?.[k]):""), r.capacity, r.cutoff, r.livestream?"Yes":"", e.dress||"", e.shortDescription||"", e.description||"", r.note||"" ]; });
   const cell=(v)=>{ const t=String(v??""); return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t; };
   downloadFile([cols,...rows].map(r=>r.map(cell).join(",")).join("\n"), `registration_event_sheet_${new Date().toISOString().slice(0,10)}.csv`, "text/csv");
 }
@@ -2465,6 +2470,7 @@ function EventRow({ev,admin,onEdit,onDelete,goMap,goRos}){
           {ev.tentative && <Pill text="Tentative — hidden from staff" color={C.goldInk}/>}
         </div>
         {ev.description && <p className="text-sm mt-1" style={{color:C.ink}}>{ev.description}</p>}
+        {ev.dress && <p className="text-xs mt-1" style={{color:C.muted}}><b>Dress:</b> {ev.dress}</p>}
         {admin && regSummary(ev.reg) && <p className="text-xs mt-1" style={{color:C.nile}}><b>Registration:</b> {regSummary(ev.reg)}</p>}
         <div className="flex items-center gap-3 text-xs mt-1 flex-wrap" style={{color:C.muted}}>
           <span className="flex items-center gap-1"><CalendarClock size={12}/>{ev.ongoing?ongoingRangeLabel(ev):ev.allDay?"All day":fmtRange(ev.start,ev.end)}</span>
@@ -2508,6 +2514,7 @@ function EventModal({ev,people,dates,onClose,onSave}){
       <Field label="Who it's for (shows as a label)"><input value={f.audience||""} onChange={e=>setF({...f,audience:e.target.value})} placeholder="Leave blank for all attendees, or e.g. Staff only, Private, Invitation only, Guests; $100" list="audiencelist" className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/><datalist id="audiencelist">{["Staff only","Private","Invitation only","Participants only","Initiated members","Guests","Undergraduates","Committee members","Paid add-on","By sign-up; not listed publicly"].map(a=><option key={a} value={a}/>)}</datalist></Field>
       <Field label="Event name"><input value={f.name} onChange={e=>setF({...f,name:e.target.value})} className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
       <Field label="Description"><textarea value={f.description||""} onChange={e=>setF({...f,description:e.target.value})} rows={3} placeholder="What it is, who it's for, anything staff should know" className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
+      <Field label="Dress code"><input value={f.dress||""} onChange={e=>setF({...f,dress:e.target.value})} list="dress-codes" placeholder="Resort casual · Business casual · Upscale resort attire · Come as you are" className="w-full px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/><datalist id="dress-codes"><option value="Come as you are"/><option value="Resort casual"/><option value="Business casual"/><option value="Upscale resort attire"/></datalist></Field>
       <Field label="Short description (registration form: 1–2 sentences, one line)"><textarea value={f.shortDescription||""} onChange={e=>setF({...f,shortDescription:e.target.value})} rows={2} placeholder="The one-line version members see when they register" className="w-full mb-1 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
       <div className="text-[11px] mb-3" style={{color:(f.shortDescription||"").length>110?C.warn:C.muted}}>{(f.shortDescription||"").length} characters{(f.shortDescription||"").length>110?" — may wrap past one line on the form":""}</div>
       <RegSettings f={f} setF={setF}/>
@@ -3137,7 +3144,7 @@ function FaqModal({onClose,onSave}){
 
 /* ============================== BUDGET (full Budget Hub, rolled in) ============================== */
 /* ============================== one-time budget update (see src/budgetPatch.js) ============================== */
-function BudgetPatchBanner({expenses,setExpenses,income,setIncome,tracker,settings}){
+function BudgetPatchBanner({expenses,setExpenses,income,setIncome,tracker,setTracker,settings}){
   const [meta,setMeta]=useState(null);
   const [open,setOpen]=useState(true);
   useEffect(()=>{ (async()=>{ setMeta((await sget(KEYS.meta))||{}); })(); },[]);
@@ -3151,6 +3158,7 @@ function BudgetPatchBanner({expenses,setExpenses,income,setIncome,tracker,settin
   const apply=async()=>{
     setExpenses(preview.nextExpenses, `Applied ${BUDGET_PATCH_LABEL} — expenses`);
     setIncome(preview.nextIncome, `Applied ${BUDGET_PATCH_LABEL} — income`);
+    if(preview.nextTracker && setTracker) setTracker(preview.nextTracker, `Applied ${BUDGET_PATCH_LABEL} — expense tracker`);
     const fresh=(await sget(KEYS.meta))||{};
     const m={...fresh, appliedPatches:[...(fresh.appliedPatches||[]), BUDGET_PATCH_ID]};
     await sset(KEYS.meta,m); setMeta(m);
@@ -3180,7 +3188,7 @@ function BudgetSection({expenses,setExpenses,income,setIncome,settings,setSettin
     <div className="flex items-center rounded-md overflow-x-auto max-w-full w-fit" style={{border:`1px solid ${C.line}`}}>
       {SUBS.map(s=><button key={s.id} onClick={()=>setSub(s.id)} className="px-4 py-2 text-sm font-semibold whitespace-nowrap" style={{background:sub===s.id?C.deep:"#fff",color:sub===s.id?"#fff":C.ink}}>{s.label}</button>)}
     </div>
-    {sub!=="chapters" && <BudgetPatchBanner expenses={expenses} setExpenses={setExpenses} income={income} setIncome={setIncome} tracker={tracker} settings={settings}/>}
+    {sub!=="chapters" && <BudgetPatchBanner expenses={expenses} setExpenses={setExpenses} income={income} setIncome={setIncome} tracker={tracker} setTracker={setTracker} settings={settings}/>}
     {sub==="chapters" && <ChapterFunds funds={funds} setFunds={setFunds}/>}
     {sub==="overview" && <BudgetOverview expenses={expenses} income={income} tracker={tracker} settings={settings} setSettings={setSettings} sponsors={sponsors} headcount={headcount} go={setSub}/>}
     {sub==="budget" && <Budget expenses={expenses} setExpenses={setExpenses} settings={settings} setSettings={setSettings} editor={editor} tracker={tracker}/>}

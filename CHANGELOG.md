@@ -1,7 +1,19 @@
 # Registration settings release — Dec 16, 2026
 
-**Upload:** `src/App.jsx` (replace), `src/schedulePatchDec16.js` (new), `public/miami/index.html` (new) and
-`public/sw.js` (replace). No SQL to run. Keep every other file as is.
+**Upload:** `src/App.jsx` (replace), `src/schedulePatchDec16.js` (new), `src/budgetPatchDec16.js` (new),
+`src/schedulePatchDec16b.js` (new), `public/miami/index.html` (new) and `public/sw.js` (replace). No SQL to run. Keep every other file as is.
+
+- **Schedule → "Dec 16, 2026 schedule update, part 2" banner (shows after part 1 is applied):** a dress code on every
+  public event (new **Dress** field, shown under each event, editable in Edit event, and in the Registration sheet CSV);
+  Explore leaves 12:45 PM for a 1:30 PM MODS start; Singing Pilgrims Friday rehearsal moves to 7:45 AM and Saturday to
+  11:45 AM so undergrads can sing, plus new Wed 4 PM rehearsal, Sat 7:45 AM warm-up and Sat 6:30 PM sound check;
+  Thursday committees are Credentials, Constitution, Nominations & Governance, Ritual and DEI; Resolutions meets once,
+  Sat 7:15–8:15 AM, before ICA Session 2.
+- **Website draft:** new "What to wear" section on the Travel page (men and women, three dress codes), updated FAQ.
+- **Budget → "Dec 16, 2026 budget update" banner (admin, Editing mode):** MODS contract ($3,380) moves from
+  Educational Sessions to the Friday Explore line (no net change), logs the $390 deposit paid Dec 15 in the
+  Expense Tracker (tagged to that line; balance $2,990 due Jul 30, 2027), and renames the Saturday service line
+  (HandsOn shelved, partner TBD). Budget patch banners can now add Expense Tracker entries.
 
 - **Convention website draft at /miami/:** a standalone page (photos built in, hidden from search engines) for
   team review at conventionhub.netlify.app/miami/. It is not part of the Hub app and needs no sign-in. To update
