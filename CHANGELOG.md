@@ -1,3 +1,10 @@
+# Dec 16, 2026 (end of day) — kids/teens tickets + cleanup
+
+- Budget part 4 (`budget-2026-12-16d`): Kids 4–12 $165 and Teens 13–18 $290 tickets (meals only, qty 0 to start); registration windows read "Jan 25 – Jun 15"; guest tours at website prices (Little Havana $100, Wynwood $125); Saturday wine tasting $250, same as cigar.
+- Schedule part 4 (`schedule-2026-12-16d`): Michelle's Closet owner no longer names Men's Wearhouse; Explore setup note says coaches load at 12:45 PM for the 1:30 PM MODS start; Singing Pilgrims registration note lists the new rehearsal times; Saturday Afternoon Club $250 each for alumni and guests.
+- Website: Saturday Afternoon Club shows $250.
+- Service worker version `hub-2026-12-16d`.
+
 # Dec 16, 2026 (late) — June 15 increase + Foundation budget kept separate
 
 Replaces the part 2 zip; upload this one only.

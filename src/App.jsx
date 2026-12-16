@@ -8,6 +8,7 @@ import * as SchedDec2 from "./schedulePatchDec2.js";
 import * as SchedDec16 from "./schedulePatchDec16.js";
 import * as SchedDec16b from "./schedulePatchDec16b.js";
 import * as SchedDec16c from "./schedulePatchDec16c.js";
+import * as SchedDec16d from "./schedulePatchDec16d.js";
 import * as BudgetNov5 from "./budgetPatch.js";
 import * as BudgetNov10 from "./budgetPatchNov10.js";
 import * as BudgetNov18 from "./budgetPatchNov18.js";
@@ -16,6 +17,7 @@ import * as BudgetNov19 from "./budgetPatchNov19.js";
 import * as BudgetDec16 from "./budgetPatchDec16.js";
 import * as BudgetDec16b from "./budgetPatchDec16b.js";
 import * as BudgetDec16c from "./budgetPatchDec16c.js";
+import * as BudgetDec16d from "./budgetPatchDec16d.js";
 /* One-time updates, applied in order. Each banner appears only after the ones before it are applied. */
 const SCHEDULE_PATCHES = [
   { id: SchedNov5.PATCH_ID, label: SchedNov5.PATCH_LABEL, preview: SchedNov5.previewSchedulePatch },
@@ -24,6 +26,7 @@ const SCHEDULE_PATCHES = [
   { id: SchedDec16.PATCH_ID, label: SchedDec16.PATCH_LABEL, preview: SchedDec16.previewSchedulePatch },
   { id: SchedDec16b.PATCH_ID, label: SchedDec16b.PATCH_LABEL, preview: SchedDec16b.previewSchedulePatch },
   { id: SchedDec16c.PATCH_ID, label: SchedDec16c.PATCH_LABEL, preview: SchedDec16c.previewSchedulePatch },
+  { id: SchedDec16d.PATCH_ID, label: SchedDec16d.PATCH_LABEL, preview: SchedDec16d.previewSchedulePatch },
 ];
 const BUDGET_PATCHES = [
   { id: BudgetNov5.BUDGET_PATCH_ID, label: BudgetNov5.BUDGET_PATCH_LABEL, preview: BudgetNov5.previewBudgetPatch,
@@ -41,7 +44,9 @@ const BUDGET_PATCHES = [
   { id: BudgetDec16b.BUDGET_PATCH_ID, label: BudgetDec16b.BUDGET_PATCH_LABEL, preview: BudgetDec16b.previewBudgetPatch,
     blurb: "From Phil and the Dec 16 finance meeting: registration is one price through June 15 (alumni and guests $650, undergraduates $600), the Fraternity grant is $112,000, and the Michelle's Closet lines are marked as on hold until Phil decides after January and funded only from the Michelle's Closet fund. Nothing is saved until you apply." },
   { id: BudgetDec16c.BUDGET_PATCH_ID, label: BudgetDec16c.BUDGET_PATCH_LABEL, preview: BudgetDec16c.previewBudgetPatch,
-    blurb: "Prices still rise after June 15 (alumni and guests $975, undergraduates $800). Pillar Street catering back to $95/person to match the Foundation budget approved Dec 16. Foundation money stays out of convention income: the paddle raise and silent auction are recorded on the Foundation tab, the Saturday wine and cigar tickets move there too, and the Foundation Reimbursement is reset to cover every Foundation-tagged line except Michelle's Closet. Nothing is saved until you apply." }
+    blurb: "Prices still rise after June 15 (alumni and guests $975, undergraduates $800). Pillar Street catering back to $95/person to match the Foundation budget approved Dec 16. Foundation money stays out of convention income: the paddle raise and silent auction are recorded on the Foundation tab, the Saturday wine and cigar tickets move there too, and the Foundation Reimbursement is reset to cover every Foundation-tagged line except Michelle's Closet. Nothing is saved until you apply." },
+  { id: BudgetDec16d.BUDGET_PATCH_ID, label: BudgetDec16d.BUDGET_PATCH_LABEL, preview: BudgetDec16d.previewBudgetPatch,
+    blurb: "Adds the kids (4–12, $165) and teens (13–18, $290) tickets, which cover only their meals, at qty 0 until there's an estimate. Registration windows now read Jan 25 – Jun 15. Guest tours match the website ($100 Little Havana, $125 Wynwood), and the Saturday wine tasting is $250 like cigar rolling. Nothing is saved until you apply." }
 ];
 /* First patch in the list that isn't applied yet (patches with nothing to change count as done). */
 function nextPatch(list, meta, pendingOf){

@@ -2,7 +2,7 @@
    - Pages: try the network first, fall back to the saved copy (so the Hub opens with no wifi).
    - App files, fonts, maps, logos, the Tailwind script: serve the saved copy, refresh it in the background.
    - Never caches database calls (Supabase) — the app keeps its own offline copy of non-budget data. */
-const VERSION = "hub-2026-12-16c";
+const VERSION = "hub-2026-12-16d";
 const CORE = ["/", "/index.html", "/brand/convention-florida-2027.png", "/maps/conference-center.png", "/maps/resort-map.png"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(VERSION).then((c) => c.addAll(CORE)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => { e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim())); });
