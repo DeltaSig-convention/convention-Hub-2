@@ -5,6 +5,7 @@ import { supabase, sget, sset, kload, ksave, subscribeKV, anonCanRead, sendCode,
 import * as SchedNov5 from "./schedulePatch.js";
 import * as SchedNov10 from "./schedulePatchNov10.js";
 import * as SchedDec2 from "./schedulePatchDec2.js";
+import * as SchedDec16 from "./schedulePatchDec16.js";
 import * as BudgetNov5 from "./budgetPatch.js";
 import * as BudgetNov10 from "./budgetPatchNov10.js";
 import * as BudgetNov18 from "./budgetPatchNov18.js";
@@ -15,6 +16,7 @@ const SCHEDULE_PATCHES = [
   { id: SchedNov5.PATCH_ID, label: SchedNov5.PATCH_LABEL, preview: SchedNov5.previewSchedulePatch },
   { id: SchedNov10.PATCH_ID, label: SchedNov10.PATCH_LABEL, preview: SchedNov10.previewSchedulePatch },
   { id: SchedDec2.PATCH_ID, label: SchedDec2.PATCH_LABEL, preview: SchedDec2.previewSchedulePatch },
+  { id: SchedDec16.PATCH_ID, label: SchedDec16.PATCH_LABEL, preview: SchedDec16.previewSchedulePatch },
 ];
 const BUDGET_PATCHES = [
   { id: BudgetNov5.BUDGET_PATCH_ID, label: BudgetNov5.BUDGET_PATCH_LABEL, preview: BudgetNov5.previewBudgetPatch,
@@ -2358,7 +2360,7 @@ function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin,canPatch,g
   const del=(ev)=> setSchedule(schedule.filter(x=>x.id!==ev.id), `Deleted "${ev.name}"`);
 
   return <div className="space-y-5">
-    <SectionTitle sub="One schedule — room, AV company &amp; items, and who's responsible all live on each event." right={admin && <button onClick={()=>setAdding(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}><Plus size={15}/>Add event</button>}>Schedule</SectionTitle>
+    <SectionTitle sub="One schedule — room, AV company &amp; items, and who's responsible all live on each event." right={admin && <div className="flex items-center gap-2"><button onClick={()=>exportRegistrationSheet(schedule)} title="Public events with short descriptions and registration settings, for Casey" className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-semibold" style={{background:C.chip,color:C.deep}}><Download size={15}/>Registration sheet</button><button onClick={()=>setAdding(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}><Plus size={15}/>Add event</button></div>}>Schedule</SectionTitle>
 
     {admin && canPatch && <SchedulePatchBanner schedule={schedule} setSchedule={setSchedule} blocks={blocks} setBlocks={setBlocks}/>}
 
@@ -2401,6 +2403,58 @@ function Schedule({schedule,setSchedule,people,blocks,setBlocks,admin,canPatch,g
     {(editing||adding) && <EventModal ev={editing} people={people} dates={dates} onClose={()=>{setEditing(null);setAdding(false);}} onSave={save}/>}
   </div>;
 }
+/* ---------- registration settings (mirror of Casey's session setup on the convention site) ---------- */
+const REG_TYPES=[["student","Student"],["alumni","Alumni"],["guest","Guest"],["child","Child"],["staff","Staff"],["vendor","Vendor"]];
+const REG_MODES=[["auto","Auto-registered"],["free","Free (opt-in)"],["addon","Add-on $"],["no","Not offered"]];
+const BLANK_REG={registrable:false,track:"",group:"",capacity:"",cutoff:"",livestream:false,matrix:{student:"no",alumni:"no",guest:"no",child:"no",staff:"no",vendor:"no"},note:""};
+function regModeOf(v){ return (v||"no").startsWith("addon")?"addon":(v||"no"); }
+function regPriceOf(v){ return (v||"").startsWith("addon:")?v.slice(6):""; }
+function regCellLabel(v){ const m=regModeOf(v); if(m==="addon"){ const p=regPriceOf(v); return p&&p!=="TBD"?`Add-on $${p}`:"Add-on $TBD"; } return (REG_MODES.find(x=>x[0]===m)||["","Not offered"])[1]; }
+function regSummary(r){
+  if(!r || !r.registrable) return "";
+  const bits=[];
+  if(r.track) bits.push(`Track: ${r.track}`);
+  if(r.group) bits.push(`Group: ${r.group}`);
+  const who=REG_TYPES.filter(([k])=>regModeOf(r.matrix?.[k])!=="no").map(([k,l])=>`${l} ${regCellLabel(r.matrix[k]).replace("Auto-registered","auto").replace("Free (opt-in)","opt-in").replace("Add-on ","")}`);
+  if(who.length) bits.push(who.join(", "));
+  if(r.capacity) bits.push(`cap ${r.capacity}`);
+  if(r.cutoff) bits.push(`cutoff ${r.cutoff}`);
+  if(r.livestream) bits.push("live stream");
+  return bits.join(" · ");
+}
+function exportRegistrationSheet(schedule){
+  const cols=["Session","Day","Start","End","Location","On registration form","Track","Group (pick one)",...REG_TYPES.map(([,l])=>l),"Capacity","Session cutoff","Live stream","Short description","Full description","Notes"];
+  const rows=[...schedule].filter(e=>!/staff only|private|invitation/i.test(e.audience||"")).sort((a,b)=>(a.ongoing?"0":a.date+a.start).localeCompare(b.ongoing?"0":b.date+b.start)).map(e=>{ const r=e.reg||BLANK_REG; return [
+    e.name, e.ongoing?"All convention":e.date, e.ongoing?"":e.start, e.ongoing?"":e.end, (e.rooms||[]).join("; "), r.registrable?"Yes":"No (info only)", r.track, r.group,
+    ...REG_TYPES.map(([k])=>r.registrable?regCellLabel(r.matrix?.[k]):""), r.capacity, r.cutoff, r.livestream?"Yes":"", e.shortDescription||"", e.description||"", r.note||"" ]; });
+  const cell=(v)=>{ const t=String(v??""); return /[",\n]/.test(t)?`"${t.replace(/"/g,'""')}"`:t; };
+  downloadFile([cols,...rows].map(r=>r.map(cell).join(",")).join("\n"), `registration_event_sheet_${new Date().toISOString().slice(0,10)}.csv`, "text/csv");
+}
+function RegSettings({f,setF}){
+  const r={...BLANK_REG,...(f.reg||{}),matrix:{...BLANK_REG.matrix,...((f.reg||{}).matrix||{})}};
+  const set=(patch)=>setF({...f,reg:{...r,...patch}});
+  const setCell=(k,mode,price)=>set({matrix:{...r.matrix,[k]:mode==="addon"?`addon:${price||"TBD"}`:mode}});
+  const inp="w-full px-3 py-2 rounded-md text-sm outline-none";
+  return <div className="mt-1 mb-3 px-3 py-3 rounded-md" style={{border:`1px solid ${C.line}`,background:"#fafafa"}}>
+    <div className="text-[11px] font-semibold uppercase tracking-wide mb-2" style={{color:C.muted}}>Registration settings (what Casey sets up on the convention site)</div>
+    <label className="flex items-center gap-2 text-sm mb-2"><input type="checkbox" checked={r.registrable} onChange={e=>set({registrable:e.target.checked})} style={{accentColor:C.deep}}/>Shows on the registration form</label>
+    {r.registrable && <>
+      <div className="grid grid-cols-2 gap-3 mb-2">
+        <Field label="Track (one click adds a series)"><input value={r.track} disabled={!!r.group} onChange={e=>set({track:e.target.value})} placeholder="e.g. Singing Pilgrims" className={inp} style={{border:`1px solid ${C.line}`,opacity:r.group?0.5:1}}/></Field>
+        <Field label="Group (pick only one)"><input value={r.group} disabled={!!r.track} onChange={e=>set({group:e.target.value})} placeholder="e.g. Friday Guest Tours" className={inp} style={{border:`1px solid ${C.line}`,opacity:r.track?0.5:1}}/></Field>
+        <Field label="Capacity"><input value={r.capacity} onChange={e=>set({capacity:e.target.value})} placeholder="blank = no cap" className={inp} style={{border:`1px solid ${C.line}`}}/></Field>
+        <Field label="Session cutoff"><input type="date" value={r.cutoff} onChange={e=>set({cutoff:e.target.value})} className={inp} style={{border:`1px solid ${C.line}`}}/></Field>
+      </div>
+      <label className="flex items-center gap-2 text-sm mb-2"><input type="checkbox" checked={r.livestream} onChange={e=>set({livestream:e.target.checked})} style={{accentColor:C.deep}}/>Offered on the live stream</label>
+      <div className="grid gap-1.5 mb-2">{REG_TYPES.map(([k,l])=>{ const v=r.matrix[k]; const m=regModeOf(v); return <div key={k} className="flex items-center gap-2 text-sm">
+        <span className="w-16" style={{color:C.ink}}>{l}</span>
+        <select value={m} onChange={e=>setCell(k,e.target.value,regPriceOf(v))} className="px-2 py-1.5 rounded-md text-sm" style={{border:`1px solid ${C.line}`,background:"#fff"}}>{REG_MODES.map(([id,lbl])=><option key={id} value={id}>{lbl}</option>)}</select>
+        {m==="addon" && <input value={regPriceOf(v)==="TBD"?"":regPriceOf(v)} onChange={e=>setCell(k,"addon",e.target.value)} placeholder="TBD" className="w-20 px-2 py-1.5 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/>}
+      </div>; })}</div>
+    </>}
+    <Field label="Registration notes / open decisions"><input value={r.note} onChange={e=>set({note:e.target.value})} className={inp} style={{border:`1px solid ${C.line}`}}/></Field>
+  </div>;
+}
 function EventRow({ev,admin,onEdit,onDelete,goMap,goRos}){
   return <Card>
     <div className="flex items-start justify-between gap-3 flex-wrap">
@@ -2411,6 +2465,7 @@ function EventRow({ev,admin,onEdit,onDelete,goMap,goRos}){
           {ev.tentative && <Pill text="Tentative — hidden from staff" color={C.goldInk}/>}
         </div>
         {ev.description && <p className="text-sm mt-1" style={{color:C.ink}}>{ev.description}</p>}
+        {admin && regSummary(ev.reg) && <p className="text-xs mt-1" style={{color:C.nile}}><b>Registration:</b> {regSummary(ev.reg)}</p>}
         <div className="flex items-center gap-3 text-xs mt-1 flex-wrap" style={{color:C.muted}}>
           <span className="flex items-center gap-1"><CalendarClock size={12}/>{ev.ongoing?ongoingRangeLabel(ev):ev.allDay?"All day":fmtRange(ev.start,ev.end)}</span>
           {(ev.rooms||[]).map(r=> goMap && roomZones(r).length ? <button key={r} onClick={()=>goMap(r)} className="flex items-center gap-1 underline decoration-dotted underline-offset-2" style={{color:C.nile}}><MapPin size={12}/>{r}</button> : <span key={r} className="flex items-center gap-1"><MapPin size={12}/>{r}</span>)}
@@ -2453,6 +2508,9 @@ function EventModal({ev,people,dates,onClose,onSave}){
       <Field label="Who it's for (shows as a label)"><input value={f.audience||""} onChange={e=>setF({...f,audience:e.target.value})} placeholder="Leave blank for all attendees, or e.g. Staff only, Private, Invitation only, Guests; $100" list="audiencelist" className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/><datalist id="audiencelist">{["Staff only","Private","Invitation only","Participants only","Initiated members","Guests","Undergraduates","Committee members","Paid add-on","By sign-up; not listed publicly"].map(a=><option key={a} value={a}/>)}</datalist></Field>
       <Field label="Event name"><input value={f.name} onChange={e=>setF({...f,name:e.target.value})} className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
       <Field label="Description"><textarea value={f.description||""} onChange={e=>setF({...f,description:e.target.value})} rows={3} placeholder="What it is, who it's for, anything staff should know" className="w-full mb-3 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
+      <Field label="Short description (registration form: 1–2 sentences, one line)"><textarea value={f.shortDescription||""} onChange={e=>setF({...f,shortDescription:e.target.value})} rows={2} placeholder="The one-line version members see when they register" className="w-full mb-1 px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
+      <div className="text-[11px] mb-3" style={{color:(f.shortDescription||"").length>110?C.warn:C.muted}}>{(f.shortDescription||"").length} characters{(f.shortDescription||"").length>110?" — may wrap past one line on the form":""}</div>
+      <RegSettings f={f} setF={setF}/>
       <div className="grid grid-cols-2 gap-3 mb-3">
         <Field label="Category"><input value={f.category} onChange={e=>setF({...f,category:e.target.value})} placeholder="e.g. Ceremony" className="w-full px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>
         <Field label="Owner"><input value={f.owner} onChange={e=>setF({...f,owner:e.target.value})} placeholder="e.g. Andrew" className="w-full px-3 py-2 rounded-md text-sm outline-none" style={{border:`1px solid ${C.line}`}}/></Field>

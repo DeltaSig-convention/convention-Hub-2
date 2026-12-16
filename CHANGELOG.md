@@ -1,3 +1,28 @@
+# Registration settings release — Dec 16, 2026
+
+**Upload:** `src/App.jsx` (replace), `src/schedulePatchDec16.js` (new), `public/miami/index.html` (new) and
+`public/sw.js` (replace). No SQL to run. Keep every other file as is.
+
+- **Convention website draft at /miami/:** a standalone page (photos built in, hidden from search engines) for
+  team review at conventionhub.netlify.app/miami/. It is not part of the Hub app and needs no sign-in. To update
+  it, replace `public/miami/index.html` and commit.
+- **Offline fix:** `public/sw.js` now skips /miami/ as well as /vendors/, so the Hub's offline copy is never
+  replaced by the website draft.
+
+- **Schedule → "Dec 16, 2026 schedule update" banner (admin, Editing mode):** applies the website names and
+  descriptions from the Dec 15 voice & tone doc ("Wheels Down Happy Hour", "Tee Off: The Pre-Con Golf
+  Scramble", "Golden Hour Reception" …), a one-line **short description** for the registration form, and
+  **registration settings** on every public event. Staff-only and private events are untouched. Preview first;
+  nothing saves until you apply.
+- **Edit event:** new *Short description* field (with a character count; over ~110 may wrap on the form) and a
+  *Registration settings* panel that mirrors Casey's session setup: shows on the form, track (one click adds a
+  series) or group (pick only one), capacity, session cutoff, live stream, and the ticket matrix for Student,
+  Alumni, Guest, Child, Staff and Vendor (Auto-registered / Free (opt-in) / Add-on $ / Not offered), plus notes.
+- **Schedule list (admins):** a green "Registration:" line under each event summarizes its settings.
+- **Schedule → Registration sheet:** downloads a CSV of every public event with short and full descriptions and
+  registration settings, for Casey's staging sync. The Hub is now the place to change these; the Claude Sheet
+  "Miami 2027 Registration Event Sheet" was built from the same data on Dec 16.
+
 # Ops release — Dec 2, 2026 (add-on to the staff release below; same zip)
 
 **Run `supabase/03_ops_and_issues.sql` after `02_staff_signin.sql`.** New files: `src/main.jsx` (replace),
