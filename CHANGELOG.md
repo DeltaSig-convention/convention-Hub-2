@@ -1,3 +1,29 @@
+# Dec 16, 2026 (late) — June 15 increase + Foundation budget kept separate
+
+Replaces the part 2 zip; upload this one only.
+
+- **Budget part 2 fixed:** registration is $650 (alumni, guests) / $600 (undergrads) *through June 15*. It no longer flattens the after-June-15 tiers.
+- **Budget part 3 (new patch `budget-2026-12-16c`):**
+  - After June 15: alumni and guests $975, undergraduates $800 (adds guest and undergrad late tiers at qty 0).
+  - Pillar Street catering back to $95/person ($43,605), matching the Foundation budget approved Dec 16 (v6).
+  - Foundation income kept out of convention income: paddle raise ($59,500) and silent auction ($35,000) recorded on the Foundation side; Saturday wine + cigar tickets moved from convention add-ons to the Foundation.
+  - Foundation Reimbursement reset to every Foundation-tagged line except Michelle's Closet ($93,289), so the convention nets the Foundation to $0.
+- **Foundation tab:** new "Foundation convention budget" card — money in, money out, profit to the Foundation, base/conservative toggle, compared with the approved v6 numbers. Editable budget and actual cells.
+- **Website:** pricing table shows "Through June 15" and "After June 15" columns; FAQ and delegate table updated; undergrad rate confirmed at $600.
+- Service worker version bumped to `hub-2026-12-16c`.
+
+# Dec 16, 2026 (evening) — Phil's calls + finance meeting
+
+**Upload:** `src/App.jsx` (replace; also fixes the blank Budget tab), `src/budgetPatchDec16b.js` (new),
+`src/schedulePatchDec16c.js` (new) and `public/miami/index.html` (replace). No SQL.
+
+- **Budget → "Dec 16, 2026 budget update, part 2":** registration flat all year (alumni and guests $650,
+  undergraduates $600; discount tiers untouched); Fraternity grant set to $112,000; Michelle's Closet lines marked
+  on hold until Phil decides after January and funded only from the Michelle's Closet fund.
+- **Schedule → "part 3":** Michelle's Closet renamed back to plain "Michelle's Closet" with a minimal description.
+- **Website:** one flat price all year; delegate travel described accurately (chapters pay, often via CLF); CLF
+  guidance for non-delegates (up to half of total cost, pending Courtney); Men's Wearhouse removed everywhere.
+
 # Registration settings release — Dec 16, 2026
 
 **Upload:** `src/App.jsx` (replace), `src/schedulePatchDec16.js` (new), `src/budgetPatchDec16.js` (new),

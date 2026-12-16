@@ -7,12 +7,15 @@ import * as SchedNov10 from "./schedulePatchNov10.js";
 import * as SchedDec2 from "./schedulePatchDec2.js";
 import * as SchedDec16 from "./schedulePatchDec16.js";
 import * as SchedDec16b from "./schedulePatchDec16b.js";
+import * as SchedDec16c from "./schedulePatchDec16c.js";
 import * as BudgetNov5 from "./budgetPatch.js";
 import * as BudgetNov10 from "./budgetPatchNov10.js";
 import * as BudgetNov18 from "./budgetPatchNov18.js";
 import * as BudgetNov18b from "./budgetPatchNov18b.js";
 import * as BudgetNov19 from "./budgetPatchNov19.js";
 import * as BudgetDec16 from "./budgetPatchDec16.js";
+import * as BudgetDec16b from "./budgetPatchDec16b.js";
+import * as BudgetDec16c from "./budgetPatchDec16c.js";
 /* One-time updates, applied in order. Each banner appears only after the ones before it are applied. */
 const SCHEDULE_PATCHES = [
   { id: SchedNov5.PATCH_ID, label: SchedNov5.PATCH_LABEL, preview: SchedNov5.previewSchedulePatch },
@@ -20,6 +23,7 @@ const SCHEDULE_PATCHES = [
   { id: SchedDec2.PATCH_ID, label: SchedDec2.PATCH_LABEL, preview: SchedDec2.previewSchedulePatch },
   { id: SchedDec16.PATCH_ID, label: SchedDec16.PATCH_LABEL, preview: SchedDec16.previewSchedulePatch },
   { id: SchedDec16b.PATCH_ID, label: SchedDec16b.PATCH_LABEL, preview: SchedDec16b.previewSchedulePatch },
+  { id: SchedDec16c.PATCH_ID, label: SchedDec16c.PATCH_LABEL, preview: SchedDec16c.previewSchedulePatch },
 ];
 const BUDGET_PATCHES = [
   { id: BudgetNov5.BUDGET_PATCH_ID, label: BudgetNov5.BUDGET_PATCH_LABEL, preview: BudgetNov5.previewBudgetPatch,
@@ -31,9 +35,13 @@ const BUDGET_PATCHES = [
   { id: BudgetNov18b.BUDGET_PATCH_ID, label: BudgetNov18b.BUDGET_PATCH_LABEL, preview: BudgetNov18b.previewBudgetPatch,
     blurb: "The Fraternity no longer pays undergrad travel: removes any airfare line and renames the category to “Undergraduate Delegate Hotel & Meals”. No dollar change." },
   { id: BudgetNov19.BUDGET_PATCH_ID, label: BudgetNov19.BUDGET_PATCH_LABEL, preview: BudgetNov19.previewBudgetPatch,
-    blurb: "J. Christopher's method (call 11/19/26): direct costs of educational segments at 100%; every other undergrad cost at the educational % of programming proper (Fri 9 AM–Sat 5 PM, meals and breaks excluded). Foundation-paid lines are funded directly and stay out. Income is not changed." },,
+    blurb: "J. Christopher's method (call 11/19/26): direct costs of educational segments at 100%; every other undergrad cost at the educational % of programming proper (Fri 9 AM–Sat 5 PM, meals and breaks excluded). Foundation-paid lines are funded directly and stay out. Income is not changed." },
   { id: BudgetDec16.BUDGET_PATCH_ID, label: BudgetDec16.BUDGET_PATCH_LABEL, preview: BudgetDec16.previewBudgetPatch,
-    blurb: "MODS contract signed Dec 15 ($3,380; $390 deposit paid, $2,990 due Jul 30, 2027). Moves the $3,380 from Educational Sessions to the Explore line (no net change), logs the deposit in the Expense Tracker, and renames the Saturday service line (HandsOn shelved). Nothing is saved until you apply." }
+    blurb: "MODS contract signed Dec 15 ($3,380; $390 deposit paid, $2,990 due Jul 30, 2027). Moves the $3,380 from Educational Sessions to the Explore line (no net change), logs the deposit in the Expense Tracker, and renames the Saturday service line (HandsOn shelved). Nothing is saved until you apply." },
+  { id: BudgetDec16b.BUDGET_PATCH_ID, label: BudgetDec16b.BUDGET_PATCH_LABEL, preview: BudgetDec16b.previewBudgetPatch,
+    blurb: "From Phil and the Dec 16 finance meeting: registration is one price through June 15 (alumni and guests $650, undergraduates $600), the Fraternity grant is $112,000, and the Michelle's Closet lines are marked as on hold until Phil decides after January and funded only from the Michelle's Closet fund. Nothing is saved until you apply." },
+  { id: BudgetDec16c.BUDGET_PATCH_ID, label: BudgetDec16c.BUDGET_PATCH_LABEL, preview: BudgetDec16c.previewBudgetPatch,
+    blurb: "Prices still rise after June 15 (alumni and guests $975, undergraduates $800). Pillar Street catering back to $95/person to match the Foundation budget approved Dec 16. Foundation money stays out of convention income: the paddle raise and silent auction are recorded on the Foundation tab, the Saturday wine and cigar tickets move there too, and the Foundation Reimbursement is reset to cover every Foundation-tagged line except Michelle's Closet. Nothing is saved until you apply." }
 ];
 /* First patch in the list that isn't applied yet (patches with nothing to change count as done). */
 function nextPatch(list, meta, pendingOf){
@@ -3194,7 +3202,7 @@ function BudgetSection({expenses,setExpenses,income,setIncome,settings,setSettin
     {sub==="budget" && <Budget expenses={expenses} setExpenses={setExpenses} settings={settings} setSettings={setSettings} editor={editor} tracker={tracker}/>}
     {sub==="tracker" && <Tracker tracker={tracker} setTracker={setTracker} expenses={expenses} settings={settings}/>}
     {sub==="income" && <Income income={income} setIncome={setIncome} sponsors={sponsors} setSponsors={setSponsors} headcount={headcount}/>}
-    {sub==="foundation" && <Foundation expenses={expenses} income={income} settings={settings} tracker={tracker}/>}
+    {sub==="foundation" && <Foundation expenses={expenses} income={income} setIncome={setIncome} settings={settings} tracker={tracker}/>}
     {sub==="housing" && <Housing expenses={expenses} income={income} settings={settings} tracker={tracker}/>}
     {sub==="cashflow" && <CashFlow expenses={expenses} income={income} sponsors={sponsors} settings={settings} tracker={tracker}/>}
     {sub==="activity" && <Activity audit={audit} expenses={expenses} setExpenses={setExpenses} editor={editor}/>}
@@ -3810,7 +3818,70 @@ function Housing({expenses,income,settings,tracker}){
 }
 
 
-function Foundation({expenses,income,settings,tracker}){
+/* Foundation convention budget — the Foundation's own P&L for Convention.
+   Lives in income.foundation, which computeIncome ignores, so none of it
+   counts toward convention income. Money out = Foundation-tagged lines
+   (except Michelle's Closet, which has its own fund) + Saturday per-guest costs. */
+function FoundationBudget({expenses,income,setIncome,settings}){
+  const f=income.foundation||{}; const lines=f.lines||[]; const tickets=f.tickets||[]; const ap=f.approved;
+  const [cons,setCons]=useState(false);
+  const save=(next,note)=> setIncome && setIncome({...income,foundation:{...f,...next}}, note);
+  const pl=(id,k,v)=> save({lines:lines.map(l=>l.id===id?{...l,[k]:v}:l)});
+  const pt=(id,k,v)=> save({tickets:tickets.map(t=>t.id===id?{...t,[k]:v}:t)});
+  const isMC=r=>/michelle/i.test(r.item||"");
+  const out=expenses.filter(r=>r.entity==="Foundation"&&!isMC(r));
+  const fixedOut=out.reduce((a,r)=>a+effEstimated(r,settings),0);
+  const satFactor=cons?0.6/0.85:1;
+  const tSeats=t=>Math.round((t.attendees||0)*satFactor);
+  const tRev=tickets.reduce((a,t)=>a+tSeats(t)*(t.price||0),0);
+  const tCost=tickets.reduce((a,t)=>a+tSeats(t)*(t.cost||0),0);
+  const lineIn=lines.reduce((a,l)=>a+(cons?(l.conservative??l.budgeted):l.budgeted||0),0);
+  const totalIn=lineIn+tRev, totalOut=fixedOut+tCost, net=totalIn-totalOut;
+  const actualIn=lines.reduce((a,l)=>a+(l.actual||0),0)+tickets.reduce((a,t)=>a+(t.actualRevenue||0),0);
+  if(!lines.length && !tickets.length) return <Card><h3 className="font-semibold mb-1" style={{fontFamily:"Montserrat,sans-serif"}}>Foundation convention budget</h3><p className="text-sm" style={{color:C.muted}}>Not set up yet. Apply the Dec 16 budget update, part 3, to add the approved Foundation budget.</p></Card>;
+  const th=(h,i)=><th key={i} className="text-left font-semibold px-3 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>;
+  return <Card pad={false}>
+    <div className="px-4 py-3 flex items-center justify-between gap-3 flex-wrap" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}>
+      <h3 className="text-white font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Foundation convention budget (separate from convention income)</h3>
+      <div className="flex rounded-md overflow-hidden text-xs font-semibold" style={{border:"1px solid rgba(255,255,255,.4)"}}>
+        {[["Base",false],["Conservative",true]].map(([l,v])=><button key={l} onClick={()=>setCons(v)} className="px-3 py-1" style={{background:cons===v?"#fff":"transparent",color:cons===v?C.deep:"#fff"}}>{l}</button>)}
+      </div>
+    </div>
+    <div className="p-4 space-y-4">
+      <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
+        <Kpi label="Money in" value={usd(totalIn)} sub={usd(actualIn)+" received"} tone={C.nile}/>
+        <Kpi label="Money out" value={usd(totalOut)} sub="Foundation-tagged lines + Saturday per-guest" tone={C.goldInk}/>
+        <Kpi label="Profit to the Foundation" value={usd(net)} tone={net>=0?C.pos:C.neg} accent/>
+        {ap && <Kpi label={"Approved "+ap.date} value={usd(cons?ap.conservativeNet:ap.net)} sub={(cons?"conservative":"base")+" profit in v6"} tone={C.muted}/>}
+      </div>
+      <p className="text-xs" style={{color:C.muted}}>None of this counts toward convention income. The convention side only carries the Foundation-tagged costs and the Foundation Reimbursement that covers them. Conservative = paddle and auction at 75%, Saturday seats at 60% sold instead of 85%.</p>
+      <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr style={{color:C.muted}} className="text-[11px] uppercase">{["Money in","Base","Conservative","Actual","Note"].map(th)}</tr></thead>
+        <tbody>{lines.map(l=><tr key={l.id} style={{borderBottom:`1px solid ${C.line}`}}>
+          <td className="px-3 py-2 font-medium">{l.label}</td>
+          <td className="px-3 py-2"><NumCell value={l.budgeted} onChange={v=>pl(l.id,"budgeted",v)} prefix="$" w={90}/></td>
+          <td className="px-3 py-2"><NumCell value={l.conservative} onChange={v=>pl(l.id,"conservative",v)} prefix="$" w={90}/></td>
+          <td className="px-3 py-2"><NumCell value={l.actual} onChange={v=>pl(l.id,"actual",v)} prefix="$" w={90}/></td>
+          <td className="px-3 py-2 text-xs" style={{color:C.muted}}>{l.note}</td></tr>)}
+        </tbody></table></div>
+      {tickets.length>0 && <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr style={{color:C.muted}} className="text-[11px] uppercase">{["Saturday tickets","Seats","Price","Cost / guest","Revenue","Actual"].map(th)}</tr></thead>
+        <tbody>{tickets.map(t=><tr key={t.id} style={{borderBottom:`1px solid ${C.line}`}}>
+          <td className="px-3 py-2 font-medium">{t.event}</td>
+          <td className="px-3 py-2"><NumCell value={t.attendees} onChange={v=>pt(t.id,"attendees",v)} w={58}/>{cons&&<span className="text-xs ml-1" style={{color:C.muted}}>→ {tSeats(t)}</span>}</td>
+          <td className="px-3 py-2"><NumCell value={t.price} onChange={v=>pt(t.id,"price",v)} prefix="$" w={76}/></td>
+          <td className="px-3 py-2"><NumCell value={t.cost} onChange={v=>pt(t.id,"cost",v)} prefix="$" w={76}/></td>
+          <td className="px-3 py-2">{usd(tSeats(t)*(t.price||0))}</td>
+          <td className="px-3 py-2"><NumCell value={t.actualRevenue} onChange={v=>pt(t.id,"actualRevenue",v)} prefix="$" w={90}/></td></tr>)}
+        </tbody></table></div>}
+      <div className="flex flex-wrap gap-x-6 gap-y-1 text-sm px-3 py-2 rounded-lg" style={{background:C.paper}}>
+        <span>Foundation-tagged lines (no Michelle's Closet): <b>{usd(fixedOut)}</b></span>
+        <span>Saturday per-guest costs: <b>{usd(tCost)}</b></span>
+        <span>Total out: <b>{usd(totalOut)}</b></span>
+      </div>
+    </div>
+  </Card>;
+}
+
+function Foundation({expenses,income,setIncome,settings,tracker}){
   const fLines=expenses.filter(r=>r.entity==="Foundation");
   const actualByLine=useMemo(()=>{ const m={}; (tracker||[]).forEach(t=>{ if(t.budgetLineId){ m[t.budgetLineId]=(m[t.budgetLineId]||0)+(t.cost||0); } }); return m; },[tracker]);
   const la=(r)=>actualByLine[r.id]||0;
@@ -3826,6 +3897,7 @@ function Foundation({expenses,income,settings,tracker}){
     <div className="flex items-center gap-2 text-sm px-4 py-3 rounded-lg" style={{background:variance>=0?C.goldSoft:"#fdf3ef",color:variance>=0?C.warn:C.neg}}>
       {variance>=0 ? <><ShieldCheck size={16}/>Reimbursement budget covers the Foundation obligation with {usd(variance)} of headroom.</> : <><AlertTriangle size={16}/>The Fraternity is fronting {usd(-variance)} more than the Foundation reimbursement covers. Confirm the gap with the Foundation.</>}
     </div>
+    <FoundationBudget expenses={expenses} income={income} setIncome={setIncome} settings={settings}/>
     <GrantVsReimbursement expenses={expenses} income={income} settings={settings}/>
     <Card pad={false}>
       <div className="px-4 py-3" style={{background:C.deep,borderRadius:"14px 14px 0 0"}}><h3 className="text-white font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Foundation-paid line items</h3></div>
