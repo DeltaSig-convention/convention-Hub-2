@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { LayoutDashboard, Wallet, CalendarClock, HelpCircle, Map as MapIcon, Users, Search, Plus, Trash2, X, ChevronDown, MapPin, Phone, FileText, FileSpreadsheet, Upload, Image as ImageIcon, ArrowLeftRight, User, CalendarDays, Pencil, Check, Loader2, RefreshCw, Download, Copy, ExternalLink, History, ShieldCheck, AlertTriangle, Handshake, Building2, GraduationCap, Clock, Tv, Mail, MessageSquare, Megaphone, Navigation, Coffee, Info, LogOut } from "lucide-react";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Cell, PieChart, Pie, CartesianGrid } from "recharts";
-import { supabase, sget, sset, kload, ksave, subscribeKV, anonCanRead, sendCode, verifyCode, signInWithPassword, signOut, getSession, getMe, listUsers, saveUser, deleteUser, uploadMapImage, listIssues, addIssue, updateIssue, subscribeIssues, cacheSave, cacheLoad, meCacheSave, meCacheLoad } from "./supabase.js";
+import { supabase, sget, sset, kload, ksave, subscribeKV, anonCanRead, sendCode, verifyCode, signInWithPassword, signOut, getSession, getMe, uploadReceipt, receiptLink, listUsers, saveUser, deleteUser, uploadMapImage, listIssues, addIssue, updateIssue, subscribeIssues, cacheSave, cacheLoad, meCacheSave, meCacheLoad } from "./supabase.js";
 import * as SchedNov5 from "./schedulePatch.js";
 import * as SchedNov10 from "./schedulePatchNov10.js";
 import * as SchedDec2 from "./schedulePatchDec2.js";
@@ -18,6 +18,9 @@ import * as BudgetDec16 from "./budgetPatchDec16.js";
 import * as BudgetDec16b from "./budgetPatchDec16b.js";
 import * as BudgetDec16c from "./budgetPatchDec16c.js";
 import * as BudgetDec16d from "./budgetPatchDec16d.js";
+import * as BudgetDec18 from "./budgetPatchDec18.js";
+import { QB_CATEGORIES, QB_BY_CODE, qbLabel, qbClass, qbDefaultFor, qbNoteFor } from "./qbCategories.js";
+import * as FIN from "./financeLogic.js";
 /* One-time updates, applied in order. Each banner appears only after the ones before it are applied. */
 const SCHEDULE_PATCHES = [
   { id: SchedNov5.PATCH_ID, label: SchedNov5.PATCH_LABEL, preview: SchedNov5.previewSchedulePatch },
@@ -46,7 +49,9 @@ const BUDGET_PATCHES = [
   { id: BudgetDec16c.BUDGET_PATCH_ID, label: BudgetDec16c.BUDGET_PATCH_LABEL, preview: BudgetDec16c.previewBudgetPatch,
     blurb: "Prices still rise after June 15 (alumni and guests $975, undergraduates $800). Pillar Street catering back to $95/person to match the Foundation budget approved Dec 16. Foundation money stays out of convention income: the paddle raise and silent auction are recorded on the Foundation tab, the Saturday wine and cigar tickets move there too, and the Foundation Reimbursement is reset to cover every Foundation-tagged line except Michelle's Closet. Nothing is saved until you apply." },
   { id: BudgetDec16d.BUDGET_PATCH_ID, label: BudgetDec16d.BUDGET_PATCH_LABEL, preview: BudgetDec16d.previewBudgetPatch,
-    blurb: "Adds the kids (4–12, $165) and teens (13–18, $290) tickets, which cover only their meals, at qty 0 until there's an estimate. Registration windows now read Jan 25 – Jun 15. Guest tours match the website ($100 Little Havana, $125 Wynwood), and the Saturday wine tasting is $250 like cigar rolling. Nothing is saved until you apply." }
+    blurb: "Adds the kids (4–12, $165) and teens (13–18, $290) tickets, which cover only their meals, at qty 0 until there's an estimate. Registration windows now read Jan 25 – Jun 15. Guest tours match the website ($100 Little Havana, $125 Wynwood), and the Saturday wine tasting is $250 like cigar rolling. Nothing is saved until you apply." },
+  { id: BudgetDec18.BUDGET_PATCH_ID, label: BudgetDec18.BUDGET_PATCH_LABEL, preview: BudgetDec18.previewBudgetPatch,
+    blurb: "Gives every budget line its QuickBooks category (GL line), using the FY26 Denver coding as precedent. Class follows who pays (Fraternity 90, Foundation 20, Housing 75). No dollar change. Expense Tracker entries are not touched." }
 ];
 /* First patch in the list that isn't applied yet (patches with nothing to change count as done). */
 function nextPatch(list, meta, pendingOf){
@@ -1829,6 +1834,8 @@ const SEED_MAP = { imageUrl:"", note:"JW Marriott Turnberry — Conference Cente
 const SEED_EXPENSES = [{"category":"Staff & Volunteer Operations","item":"Staff Transportation","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":17.78,"estimated":8000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e1","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Lodging","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":66.67,"estimated":30000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e2","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Per Diem","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":15.56,"estimated":7000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e3","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Appreciation Gift","attendeeType":"All","entity":"Fraternity","description":"???","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e4","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Volunteer Room Blocks","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":8.89,"estimated":4000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e5","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff & Volunteer Clothing (Polos, Name Badges)","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":4.44,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e6","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Tipping (hotel staff, drivers)","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e7","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Volunteer Training Materials","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":0.22,"estimated":100,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e8","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Transportation (Ground)","attendeeType":"All","entity":"Fraternity","description":"Ubers to and from airport","quantity":450,"unitCost":2.22,"estimated":1000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e9","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Valet at Hotel","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":2.22,"estimated":1000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e10","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Preperation Costs","attendeeType":"All","entity":"Fraternity","description":"Covers site visit travel and expenses","quantity":450,"unitCost":4.44,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e11","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Staff Compensation","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":13.33,"estimated":6000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e12","grantTier":"Program %"},{"category":"Staff & Volunteer Operations","item":"Truck Driving/Logistics","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":4.44,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e13","grantTier":"Program %"},{"category":"Convention Technology & Digital Infrastructure","item":"Website and Attendee Hub","attendeeType":"All","entity":"Fraternity","description":"Event App or Microsite Development","quantity":450,"unitCost":75.56,"estimated":34000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e14","grantTier":"Program %"},{"category":"Convention Technology & Digital Infrastructure","item":"Badge Printing Technology and Registration","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":20,"estimated":9000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e15","grantTier":"Program %"},{"category":"Convention Technology & Digital Infrastructure","item":"Onsite Wi-Fi/Tech Rentals","attendeeType":"All","entity":"Fraternity","description":"Encore Fees and Wifi","quantity":450,"unitCost":33.33,"estimated":15000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e16","grantTier":"Program %"},{"category":"Convention Technology & Digital Infrastructure","item":"AV for Main Programming","attendeeType":"All","entity":"Fraternity","description":"Pixel Point","quantity":450,"unitCost":122.22,"estimated":55000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e17","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"Convention Gift Bag Items (Socks, Notebook, Pen, Pin, Stickers)","attendeeType":"All","entity":"Fraternity","description":"No Tshirt","quantity":450,"unitCost":35,"estimated":18900,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e18","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"Product Orders (Fez, Badge, etc)","attendeeType":"Individual","entity":"Fraternity","description":"","quantity":100,"unitCost":50,"estimated":5000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e19","grantTier":"Non-grantable"},{"category":"Attendee Experience & Gift Materials","item":"Lanyards, Nametags, Ribbons","attendeeType":"All","entity":"Fraternity","description":"2300 for 550","quantity":450,"unitCost":7,"estimated":3780,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e20","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"DSP Chapter Flags","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":2.22,"estimated":1000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e21","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"Main Area Decor","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":22.22,"estimated":10000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e22","grantTier":"Program %"},{"category":"Attendee Experience & Gift Materials","item":"Guest Gift Bags","attendeeType":"Guests","entity":"Fraternity","description":"","quantity":70,"unitCost":50,"estimated":3500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e23","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Pre Con Golf Tournament","attendeeType":"Individual","entity":"Fraternity","description":"","quantity":25,"unitCost":150,"estimated":3750,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e24","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Pilgrim’s Degree Supplies","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e25","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Brotherhood Circles","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e26","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Welcome Night Decor","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e27","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Singing Pilgrims Support (accompanist, supplies)","attendeeType":"All","entity":"Fraternity","description":"Sam Wayne Attendence","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e28","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Guest Experience Activities (Day 1/Day 2 Events)","attendeeType":"Guests","entity":"Fraternity","description":"","quantity":70,"unitCost":100,"estimated":7000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e29","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Professional MC, Thu–Sat (Fraternity 50%)","attendeeType":"All","entity":"Fraternity","description":"One voice Thu–Sat: fee, 3 nights, airfare ($3,900), split 50/50 with the Foundation. No keynote this year.","quantity":1,"unitCost":1950,"estimated":1950,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":false,"id":"e30","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Educational Sessions","attendeeType":"Students","entity":"Fraternity","description":"Off-site Explore (Fri) + Apply (Sat) partner fees and 305 Transportation coaches.","quantity":130,"unitCost":192.31,"estimated":25000,"actual":0,"grantable":true,"grantPct":100,"approval":"Draft","approver":"","scales":false,"id":"e31","grantTier":"Direct-Ed"},{"category":"Event Production & General Program Needs","item":"Pillar Street — Silent auction vendor (Qtego)","attendeeType":"Foundation","entity":"Foundation","description":"Qtego fee ~$4,620 + ~$1,500 staff travel; items donated only. Lever: Givebutter instead saves the full $6,120.","quantity":1,"unitCost":6120,"estimated":6120,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e33","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Saturday Alumni Experiences — fixed costs (wine + cigar)","attendeeType":"Foundation","entity":"Foundation","description":"Wine: Justin honorarium $1,500, screen + mic $800 (only if he presents), tablescape $500. Cigar: Miami Tobacco Traders quote $973.70 + ~$150 ashtrays. Per-guest costs sit on the Income add-ons.","quantity":1,"unitCost":3924,"estimated":3924,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e34","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Closing Dance Party (tentative) — DJ & lighting","attendeeType":"All","entity":"Fraternity","description":"Sat 9–11 PM, Majestic Foyer. Tentative.","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e35","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Banquet Decor","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":6.67,"estimated":3000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e36","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"History Library — archive display (in the Housing Experience room)","attendeeType":"All","entity":"Fraternity","description":"Museum/archive pieces for the combined Housing Experience + History Library room (Palmetto 11).","quantity":450,"unitCost":2.22,"estimated":1000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e37","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Michelle's Closet — Men's Wearhouse kits (fund cost)","attendeeType":"Students","entity":"Foundation","description":"135 kits @ $464.49 = $62,706, less $100 buy-ins paid at checkout. Base case 50 need-based (range $52.7K–$56.2K). Paid from the Foundation's Michelle's Closet fund; Courtney to confirm balance + billing.","quantity":1,"unitCost":54206,"estimated":54206,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e38","grantTier":"Non-grantable"},{"category":"Food & Beverage (F&B)","item":"Board Meeting Meals","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":55.56,"estimated":25000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e39","grantTier":"Program %"},{"category":"Food & Beverage (F&B)","item":"Welcome Night Reception","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":75,"estimated":40500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e40","grantTier":"Program %"},{"category":"Food & Beverage (F&B)","item":"Coffee & Snack Stations","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":12,"estimated":12000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e41","grantTier":"Program %"},{"category":"Food & Beverage (F&B)","item":"Guest Reception","attendeeType":"Guests","entity":"Fraternity","description":"","quantity":70,"unitCost":28.57,"estimated":2000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e42","grantTier":"Non-grantable"},{"category":"Food & Beverage (F&B)","item":"Alcove Society Reception & Lunch (Palmetto 7)","attendeeType":"Foundation","entity":"Foundation","description":"Friday 12:30–2:00, reception into seated lunch. $5,000 per Foundation budget v6; 2025's top-donor event ran $10,000, so watch this once it's a full lunch.","quantity":1,"unitCost":5000,"estimated":5000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e43","grantTier":"Non-grantable"},{"category":"Food & Beverage (F&B)","item":"Pillar Street Catering (Majestic Foyer food stations)","attendeeType":"Foundation","entity":"Foundation","description":"In-house food stations, Majestic Foyer (not off-site). $95/person per Foundation budget v6; Diane + Lana to confirm menu. Counts toward the hotel F&B minimum.","quantity":459,"unitCost":95,"estimated":43605,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e45","grantTier":"Non-grantable"},{"category":"Food & Beverage (F&B)","item":"Final Night Banquet","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":190,"estimated":86400,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e47","grantTier":"Program %"},{"category":"Ceremony, Awards & Recognition","item":"Pilgrim Certificates","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":0.44,"estimated":200,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e48","grantTier":"Program %"},{"category":"Ceremony, Awards & Recognition","item":"Carnations for Bond Eternal","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e49","grantTier":"Program %"},{"category":"Ceremony, Awards & Recognition","item":"Color Guard Honorarium & Parking","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":0.44,"estimated":200,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e50","grantTier":"Program %"},{"category":"Marketing, Media & Promotions","item":"Photographer & Videographer","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":8.89,"estimated":4000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e51","grantTier":"Program %"},{"category":"Marketing, Media & Promotions","item":"Headshots","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":11.11,"estimated":5000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e52","grantTier":"Program %"},{"category":"Governance & Board Meetings","item":"Board Meeting AV","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e53","grantTier":"Program %"},{"category":"Governance & Board Meetings","item":"Foundation Board Room Costs","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e54","grantTier":"Program %"},{"category":"Governance & Board Meetings","item":"Board Requests","attendeeType":"All","entity":"Fraternity","description":"Tom Archer's water","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e55","grantTier":"Program %"},{"category":"Governance & Board Meetings","item":"Housing Corp Meeting Expenses","attendeeType":"All","entity":"Housing","description":"","quantity":450,"unitCost":1.11,"estimated":500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":true,"id":"e56","grantTier":"Non-grantable"},{"category":"Governance & Board Meetings","item":"Board Meeting Products (Swag)","attendeeType":"All","entity":"Fraternity","description":"","quantity":40,"unitCost":50,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":false,"id":"e57","grantTier":"Program %"},{"category":"Foundation Stewardship & Advancement","item":"No. 1 Pillar Street — lounge furniture & décor","attendeeType":"Foundation","entity":"Foundation","description":"Hotel lounge furniture + rugs and plants, Majestic Foyer, Wed–Sat.","quantity":1,"unitCost":1500,"estimated":1500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e58","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Campaign Celebration","attendeeType":"All","entity":"Foundation","description":"","quantity":0,"unitCost":0,"estimated":0,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e59","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"No. 1 Pillar Street — Next Era wall, signage, coffee & water","attendeeType":"Foundation","entity":"Foundation","description":"One printed Next Era wall ($1,000); campaign progress on a screen; morning coffee + water ($1,500).","quantity":1,"unitCost":2500,"estimated":2500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e60","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Room Drops for Donors","attendeeType":"Foundation","entity":"Foundation","description":"???","quantity":0,"unitCost":0,"estimated":1000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e61","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Paddles + donor ribbons","attendeeType":"Foundation","entity":"Foundation","description":"","quantity":1,"unitCost":500,"estimated":500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e62","grantTier":"Non-grantable"},{"category":"Shipping, Supplies & Miscellaneous Logistics","item":"General Shipping & Storage","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":8.89,"estimated":4000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e63","grantTier":"Program %"},{"category":"Shipping, Supplies & Miscellaneous Logistics","item":"AV Equipment Rentals (if not attached to sessions)","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":4.44,"estimated":2000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e64","grantTier":"Program %"},{"category":"Shipping, Supplies & Miscellaneous Logistics","item":"Miscellaneous","attendeeType":"All","entity":"Fraternity","description":"","quantity":450,"unitCost":22.22,"estimated":10000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":true,"id":"e65","grantTier":"Program %"},{"category":"Undergraduate Delegate Hotel & Meals","item":"Hotel","attendeeType":"Students","entity":"Fraternity","description":"","quantity":130,"unitCost":200,"estimated":26000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":false,"id":"e66","grantTier":"Program %"},{"category":"Undergraduate Delegate Hotel & Meals","item":"Meals","attendeeType":"Students","entity":"Fraternity","description":"","quantity":130,"unitCost":100,"estimated":13000,"actual":0,"grantable":true,"grantPct":50,"approval":"Draft","approver":"","scales":false,"id":"e67","grantTier":"Program %"},{"category":"Event Production & General Program Needs","item":"Pillar Street — storefronts, passports & activities","attendeeType":"Foundation","entity":"Foundation","description":"4 pillar storefronts @ $750 ($3,000), passport cards + prizes ($1,000), storefront activities ($1,500). Per Foundation budget v6.","quantity":1,"unitCost":5500,"estimated":5500,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e100","grantTier":"Non-grantable"},{"category":"Convention Technology & Digital Infrastructure","item":"AV — Foundation (Pinnacle foyer package, Friday half + evening operator)","attendeeType":"Foundation","entity":"Foundation","description":"From the Pinnacle Live quote; Courtney + tax counsel to confirm the allocation.","quantity":1,"unitCost":6381,"estimated":6381,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e101","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Professional MC, Thu–Sat (Foundation 50%)","attendeeType":"Foundation","entity":"Foundation","description":"Foundation half of the $3,900 MC.","quantity":1,"unitCost":1950,"estimated":1950,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e102","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Michelle's Closet — tailoring (Thursday)","attendeeType":"Students","entity":"Foundation","description":"~4 tailors × 8 hrs @ $100/hr, Thursday 10–6 only.","quantity":1,"unitCost":3200,"estimated":3200,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e103","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Foundation staff expense","attendeeType":"Foundation","entity":"Foundation","description":"","quantity":1,"unitCost":3000,"estimated":3000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e104","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Donor thank-yous — framed portraits (top 20)","attendeeType":"Foundation","entity":"Foundation","description":"","quantity":20,"unitCost":60,"estimated":1200,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e105","grantTier":"Non-grantable"},{"category":"Foundation Stewardship & Advancement","item":"Foundation budget v6 — other lines (signage, donor gifts, fees, contingency)","attendeeType":"Foundation","entity":"Foundation","description":"Brings Foundation spend (excluding Michelle's Closet, including Saturday per-guest costs) to the v6 base total of $99,671. Replace with itemized lines from Foundation_Convention_Budget_2027_v6.xlsx.","quantity":1,"unitCost":11109,"estimated":11109,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e106","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"Housing Experience + History Library — room build (Palmetto 11)","attendeeType":"All","entity":"Housing","description":"Convention's $5K line for the combined room; NHC reimburses it from FY28, so it nets to $0. Full build target $10–12K is sponsor/in-kind funded (Liz, Mark Kittenbrink, CSL; Lauren). Lookbook furniture returns to HQ after convention.","quantity":1,"unitCost":5000,"estimated":5000,"actual":0,"grantable":false,"grantPct":0,"approval":"Draft","approver":"","scales":false,"id":"e107","grantTier":"Non-grantable"},{"category":"Event Production & General Program Needs","item":"UG Ed — Friday Explore program (Museum of Discovery & Science)","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e200"},{"category":"Event Production & General Program Needs","item":"UG Ed — Saturday service project supplies (HandsOn South Florida)","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e201"},{"category":"Event Production & General Program Needs","item":"UG Ed — Education facilitators + roundtable presenters","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e202"},{"category":"Event Production & General Program Needs","item":"UG Ed — Undergrad buses (305 Transportation)","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e203"},{"category":"Event Production & General Program Needs","item":"UG Ed — Palmetto breakout room rental (education sessions)","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When the quote lands, enter it here and take the same amount out of “Educational Sessions” so it isn't counted twice.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e204"},{"category":"Convention Technology & Digital Infrastructure","item":"UG Ed — Pinnacle Live AV, education breakouts","attendeeType":"Students","entity":"Fraternity","description":"Amount TBD. When Pinnacle splits out the education-breakout AV, enter it here and take the same amount out of “AV - Fraternity”.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e205"},{"category":"Staff & Volunteer Operations","item":"Staff Ed Time","attendeeType":"Students","entity":"Fraternity","description":"Requires daily time records. Leave at $0 until the records process exists, then tick “time-tracked”.","quantity":1,"unitCost":0,"estimated":0,"actual":0,"grantTier":"Direct-Ed","grantable":true,"grantPct":100,"staffTime":true,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e206"},{"category":"Marketing, Media & Promotions","item":"Direct Mail – Alumni Registration Drive","attendeeType":"Alumni","entity":"Fraternity","description":"2 drops (~700 pcs each): Jan 19 launch + spring reminder. Pledgemine @ $1.04/unit, billed to Fraternity (not Foundation contract). Track w/ unique QR/promo code.","quantity":1,"unitCost":3000,"estimated":3000,"actual":0,"grantTier":"Non-grantable","grantable":false,"grantPct":0,"staffTime":false,"timeTracked":false,"approval":"Draft","approver":"","scales":false,"id":"e207"}];
 const SEED_INCOME = {"registration":[{"group":"Undergraduate","tier":"Preregistrants (grantable)","qty":130,"price":0,"actualQty":0,"actualTotal":0,"window":"Grant-covered","id":"r1"},{"group":"Undergraduate","tier":"Early Bird","qty":0,"price":650,"actualQty":0,"actualTotal":0,"window":"Jan 25 – Apr 1","id":"r2"},{"group":"Undergraduate","tier":"Registration","qty":0,"price":750,"actualQty":0,"actualTotal":0,"window":"Apr 1 – Jun 15","id":"r3"},{"group":"Undergraduate","tier":"After June 15","qty":0,"price":950,"actualQty":0,"actualTotal":0,"window":"After Jun 15","id":"r4"},{"group":"Undergraduate","tier":"Host Chapter Discount","qty":0,"price":600,"actualQty":0,"actualTotal":0,"window":"Iota Eps, Alpha Chi, Beta Zeta","id":"r5"},{"group":"Alumni","tier":"Early Bird","qty":125,"price":900,"actualQty":0,"actualTotal":0,"window":"Jan 25 – Apr 1","id":"r6"},{"group":"Alumni","tier":"Registration","qty":100,"price":900,"actualQty":0,"actualTotal":0,"window":"Apr 1 – Jun 15","id":"r7"},{"group":"Alumni","tier":"After June 15","qty":0,"price":1000,"actualQty":0,"actualTotal":0,"window":"After Jun 15","id":"r8"},{"group":"Alumni","tier":"Former Staff","qty":20,"price":600,"actualQty":0,"actualTotal":0,"window":"All times","id":"r9"},{"group":"Guests","tier":"Early Bird","qty":45,"price":900,"actualQty":0,"actualTotal":0,"window":"Jan 25 – Apr 1","id":"r10"},{"group":"Guests","tier":"Registration","qty":30,"price":900,"actualQty":0,"actualTotal":0,"window":"Apr 1 – Jun 15","id":"r11"},{"group":"Guests","tier":"After June 15","qty":0,"price":1000,"actualQty":0,"actualTotal":0,"window":"After Jun 15","id":"r12"}],"discounts":[{"label":"Discounted Attendance","qty":5,"price":400,"actualQty":0,"actualTotal":0,"id":"d1"},{"label":"Staff Discount Guest","qty":4,"price":0,"actualQty":0,"actualTotal":0,"id":"d2"}],"addons":[{"event":"Golf Tournament","attendees":25,"cost":150,"price":200,"actualAttendees":0,"actualRevenue":0,"id":"a1"},{"event":"Wine Tasting — Justin Baldwin (Sat, Palmetto 7)","attendees":34,"cost":170,"price":500,"actualAttendees":0,"actualRevenue":0,"id":"a2"},{"event":"Final Night Banquet (upgrade)","attendees":30,"cost":175,"price":300,"actualAttendees":0,"actualRevenue":0,"id":"a3"},{"event":"Guest Excursion – Little Havana","attendees":0,"cost":0,"price":0,"actualAttendees":0,"actualRevenue":0,"id":"a5"},{"event":"Guest Excursion – Wynwood Food & Art","attendees":0,"cost":0,"price":0,"actualAttendees":0,"actualRevenue":0,"id":"a6"},{"id":"a20","actualAttendees":0,"actualRevenue":0,"event":"Cigar Rolling — Miami Tobacco Traders (Sat, Magnolia Courtyard)","attendees":43,"cost":14,"price":250}],"items":[{"item":"Budget hold","qty":0,"cost":2500,"price":5000,"actualQty":0,"actualRevenue":0,"id":"i1"},{"item":"Fez","qty":40,"cost":75,"price":100,"actualQty":0,"actualRevenue":0,"id":"i2"},{"item":"Golf Polo","qty":0,"cost":0,"price":0,"actualQty":0,"actualRevenue":0,"id":"i3"},{"item":"Standard Jeweled Badge","qty":10,"cost":60,"price":100,"actualQty":0,"actualRevenue":0,"id":"i4"},{"item":"10K Gold Jeweled Badge","qty":2,"cost":400,"price":625,"actualQty":0,"actualRevenue":0,"id":"i5"},{"item":"Necktie","qty":50,"cost":14.5,"price":30,"actualQty":0,"actualRevenue":0,"id":"i6"},{"item":"Hawaiian Shirt","qty":0,"cost":0,"price":0,"actualQty":0,"actualRevenue":0,"id":"i7"}],"other":[{"label":"Fraternity Funding","budgeted":150000,"actual":0,"note":"HQ undergraduate delegate funding","id":"o1"},{"label":"FY26 Grant Support","budgeted":81995,"actual":0,"note":"$200K grant model slice","id":"o2"},{"label":"Foundation Reimbursement","budgeted":129327,"actual":0,"note":"Foundation-tagged costs minus Saturday wine/cigar surplus (ticket revenue is the Foundation's)","id":"o3"},{"label":"Foundation – CVI Sponsorship","budgeted":0,"actual":0,"note":"Discuss with CW","id":"o4"},{"id":"o5","label":"Housing Corp Reimbursement","actual":0,"budgeted":5500,"note":"All Housing-tagged costs, incl. the $5K Housing Experience line (NHC reimburses from FY28)"}]};
 const SEED_TRACKER = [];
+/* Finance: vendor rules, ticket mapping for the registration export, income snapshots, closed months. */
+const SEED_FIN = { vendorRules:{}, ticketMap:{}, incomeHistory:[], closes:{}, imports:[] };
 const DEFAULT_GRANT_NOTE = "Grantability per J. Christopher 11/17/26 — opinion pending review of final agendas, facilitator outlines, presenter bios, partner agreements. Fraternity must submit written grant request to Foundation; Foundation disburses after documented costs or under grant agreement w/ return-of-funds clause.";
 const SEED_BUDGET_SETTINGS = { grantTarget:0.40, grantPool:200000, varianceThreshold:0.85, ugSharedRate:0.50, eduHours:8, fratHours:7.75, overviewNote:DEFAULT_GRANT_NOTE };
 const SEED_SPONSORS = [
@@ -1842,7 +1849,7 @@ const KEYS = {
   vendors:"dsp_hub_vendors_v3", docs:"dsp_hub_docs_v3", faq:"dsp_hub_faq_v3", map:"dsp_hub_map_v3",
   exp:"dsp_hub_expenses_v3", inc:"dsp_hub_income_v3", tracker:"dsp_hub_tracker_v3",
   bset:"dsp_hub_budgetsettings_v3", spon:"dsp_hub_sponsors_v3", audit:"dsp_hub_audit_v3", meta:"dsp_hub_meta_v3", announce:"dsp_hub_announce_v3", cfunds:"dsp_hub_chapterfunds_v3",
-  briefing:"dsp_hub_briefing_v3", ros:"dsp_hub_ros_v3", awards:"dsp_hub_awards_v3", vips:"dsp_hub_vips_v3", shipping:"dsp_hub_shipping_v3", attendees:"dsp_hub_attendees_v3", contracts:"dsp_hub_contracts_v3", beo:"dsp_hub_beo_v3",
+  briefing:"dsp_hub_briefing_v3", ros:"dsp_hub_ros_v3", awards:"dsp_hub_awards_v3", vips:"dsp_hub_vips_v3", shipping:"dsp_hub_shipping_v3", attendees:"dsp_hub_attendees_v3", contracts:"dsp_hub_contracts_v3", beo:"dsp_hub_beo_v3", fin:"dsp_hub_finance_v3",
 };
 
 const usd = (n)=> (n<0?"-":"")+"$"+Math.abs(Math.round(n||0)).toLocaleString();
@@ -2044,8 +2051,8 @@ const ROLE_LABEL = { staff:"Staff", editor:"Editor", admin:"Admin" };
 /* Which saved keys each role loads. Budget keys are admin-only (enforced again by Supabase RLS). */
 const STAFF_PARTS = ["sched","people","blocks","vendors","docs","faq","map","announce","briefing","ros","awards","vips","shipping","attendees"];
 const EDITOR_PARTS = [...STAFF_PARTS,"audit"];
-const ADMIN_PARTS = [...EDITOR_PARTS,"exp","inc","tracker","bset","spon","cfunds","contracts","beo"];
-const PART_LABEL = { sched:"Schedule", people:"Directory (people)", blocks:"Staff Plan", vendors:"Directory (vendors)", docs:"Directory (documents)", faq:"FAQ", map:"Map", announce:"Announcements", exp:"Budget", inc:"Income", tracker:"Expense Tracker", bset:"Budget settings", spon:"Sponsors", audit:"Activity log", cfunds:"Chapter Funds", briefing:"Staff Briefing", ros:"Run of Show", awards:"Awards", vips:"VIPs & Speakers", shipping:"Shipping", attendees:"Attendees", contracts:"Vendors & Contracts", beo:"Event Orders" };
+const ADMIN_PARTS = [...EDITOR_PARTS,"exp","inc","tracker","bset","spon","cfunds","contracts","beo","fin"];
+const PART_LABEL = { fin:"Finance (imports, monthly close)", sched:"Schedule", people:"Directory (people)", blocks:"Staff Plan", vendors:"Directory (vendors)", docs:"Directory (documents)", faq:"FAQ", map:"Map", announce:"Announcements", exp:"Budget", inc:"Income", tracker:"Expense Tracker", bset:"Budget settings", spon:"Sponsors", audit:"Activity log", cfunds:"Chapter Funds", briefing:"Staff Briefing", ros:"Run of Show", awards:"Awards", vips:"VIPs & Speakers", shipping:"Shipping", attendees:"Attendees", contracts:"Vendors & Contracts", beo:"Event Orders" };
 const SEED_ANNOUNCE = { items:[] };
 
 function Hub({session, me}){
@@ -2083,6 +2090,7 @@ function Hub({session, me}){
   const [attendees,setAttendees]=useState({rows:[]});
   const [contracts,setContracts]=useState(SEED_CONTRACTS);
   const [beo,setBeo]=useState({rows:[],settings:{}});
+  const [fin,setFin]=useState(SEED_FIN);
   const [opsSub,setOpsSub]=useState("ros");
   const [rosEvent,setRosEvent]=useState(null);
   const [openIssues,setOpenIssues]=useState(null);
@@ -2101,7 +2109,7 @@ function Hub({session, me}){
   const parts = isAdminRole ? ADMIN_PARTS : canEditRole ? EDITOR_PARTS : STAFF_PARTS;
   const SETTERS = { sched:setSchedule, people:setPeople, blocks:setBlocks, vendors:setVendors, docs:setDocs, faq:setFaq, map:setMap, announce:setAnnounce,
     exp:setExpenses, inc:setIncome, tracker:setTracker, bset:(v)=>setBudgetSettings({...SEED_BUDGET_SETTINGS,...v}), spon:setSponsors, audit:setAudit, cfunds:setFundsState,
-    briefing:setBriefing, ros:setRos, awards:setAwards, vips:setVips, shipping:setShipping, attendees:setAttendees, contracts:setContracts, beo:setBeo };
+    briefing:setBriefing, ros:setRos, awards:setAwards, vips:setVips, shipping:setShipping, attendees:setAttendees, contracts:setContracts, beo:setBeo, fin:(v)=>setFin({...SEED_FIN,...(v||{})}) };
   const partOfKey = useMemo(()=>{ const m={}; Object.entries(KEYS).forEach(([p,k])=>{ m[k]=p; }); return m; },[]);
 
   const applyRows=useCallback((rows)=>{
@@ -2177,6 +2185,7 @@ function Hub({session, me}){
     attendees:(v,note)=>{ setAttendees(v); persist("attendees",v); if(note)log(note); },
     contracts:(v,note)=>{ setContracts(v); persist("contracts",v); note?log(note):logOnce("contracts","Edited Vendors & Contracts"); },
     beo:(v,note)=>{ setBeo(v); persist("beo",v); note?log(note):logOnce("beo","Edited Event Orders"); },
+    fin:(v,note)=>{ setFin(v); persist("fin",v); if(note)log(note); },
   };
 
   useEffect(()=>{ if(!(isAdminRole && edit) && (tab==="budget"||tab==="access")) setTab("myday"); },[edit, tab, isAdminRole]);
@@ -2244,7 +2253,7 @@ function Hub({session, me}){
           attendees={attendees} setAttendees={upd.attendees} funds={funds} setFunds={upd.funds} blocks={blocks} setBlocks={upd.blocks}
           contracts={contracts} setContracts={upd.contracts} beo={beo} setBeo={upd.beo} expenses={expenses}/>}
         {tab==="schedule" && <Schedule schedule={edit?schedule:visibleSchedule} setSchedule={upd.schedule} people={people} blocks={blocks} setBlocks={upd.blocks} admin={edit} canPatch={isAdminRole} goMap={goMap} goRos={goRos}/>}
-        {tab==="budget" && isAdminRole && edit && <BudgetSection expenses={expenses} setExpenses={upd.expenses} income={income} setIncome={upd.income} settings={budgetCtx} setSettings={upd.budgetSettings} sponsors={sponsors} setSponsors={upd.sponsors} audit={audit} tracker={tracker} setTracker={upd.tracker} editor={EDITOR} headcount={headcount} funds={funds} setFunds={upd.funds}/>}
+        {tab==="budget" && isAdminRole && edit && <BudgetSection expenses={expenses} setExpenses={upd.expenses} income={income} setIncome={upd.income} settings={budgetCtx} setSettings={upd.budgetSettings} sponsors={sponsors} setSponsors={upd.sponsors} audit={audit} tracker={tracker} setTracker={upd.tracker} editor={EDITOR} headcount={headcount} funds={funds} setFunds={upd.funds} fin={fin} setFin={upd.fin}/>}
         {tab==="access" && isAdminRole && edit && <AccessAdmin me={me} people={people} audit={audit}/>}
         {tab==="directory" && <Directory people={people} setPeople={upd.people} vendors={vendors} setVendors={upd.vendors} docs={docs} setDocs={upd.docs} admin={edit}/>}
         {tab==="map" && <HotelMap map={map} setMap={upd.map} admin={edit} schedule={visibleSchedule} focus={mapFocus} setFocus={setMapFocus}/>}
@@ -3194,9 +3203,9 @@ function BudgetPatchBanner({expenses,setExpenses,income,setIncome,tracker,setTra
   </Card>;
 }
 
-function BudgetSection({expenses,setExpenses,income,setIncome,settings,setSettings,sponsors,setSponsors,audit,tracker,setTracker,editor,headcount,funds,setFunds}){
+function BudgetSection({expenses,setExpenses,income,setIncome,settings,setSettings,sponsors,setSponsors,audit,tracker,setTracker,editor,headcount,funds,setFunds,fin,setFin}){
   const [sub,setSub]=useState("overview");
-  const SUBS=[{id:"overview",label:"Overview"},{id:"budget",label:"Budget"},{id:"tracker",label:"Expense Tracker"},{id:"income",label:"Income"},{id:"foundation",label:"Foundation"},{id:"housing",label:"Housing"},{id:"cashflow",label:"Cash Flow"},{id:"chapters",label:"Chapter Funds"},{id:"activity",label:"Activity"}];
+  const SUBS=[{id:"overview",label:"Overview"},{id:"budget",label:"Budget"},{id:"tracker",label:"Expense Tracker"},{id:"gl",label:"By GL"},{id:"finance",label:"Finance & Monthly Report"},{id:"income",label:"Income"},{id:"foundation",label:"Foundation"},{id:"housing",label:"Housing"},{id:"cashflow",label:"Cash Flow"},{id:"chapters",label:"Chapter Funds"},{id:"activity",label:"Activity"}];
   return <div className="space-y-5">
     <div className="flex items-center rounded-md overflow-x-auto max-w-full w-fit" style={{border:`1px solid ${C.line}`}}>
       {SUBS.map(s=><button key={s.id} onClick={()=>setSub(s.id)} className="px-4 py-2 text-sm font-semibold whitespace-nowrap" style={{background:sub===s.id?C.deep:"#fff",color:sub===s.id?"#fff":C.ink}}>{s.label}</button>)}
@@ -3205,7 +3214,9 @@ function BudgetSection({expenses,setExpenses,income,setIncome,settings,setSettin
     {sub==="chapters" && <ChapterFunds funds={funds} setFunds={setFunds}/>}
     {sub==="overview" && <BudgetOverview expenses={expenses} income={income} tracker={tracker} settings={settings} setSettings={setSettings} sponsors={sponsors} headcount={headcount} go={setSub}/>}
     {sub==="budget" && <Budget expenses={expenses} setExpenses={setExpenses} settings={settings} setSettings={setSettings} editor={editor} tracker={tracker}/>}
-    {sub==="tracker" && <Tracker tracker={tracker} setTracker={setTracker} expenses={expenses} settings={settings}/>}
+    {sub==="tracker" && <Tracker tracker={tracker} setTracker={setTracker} expenses={expenses} settings={settings} closes={(fin&&fin.closes)||{}}/>}
+    {sub==="finance" && <Finance expenses={expenses} income={income} setIncome={setIncome} tracker={tracker} setTracker={setTracker} settings={settings} fin={fin} setFin={setFin} editor={editor} go={setSub}/>}
+    {sub==="gl" && <GLView expenses={expenses} setExpenses={setExpenses} tracker={tracker} settings={settings} go={setSub}/>}
     {sub==="income" && <Income income={income} setIncome={setIncome} sponsors={sponsors} setSponsors={setSponsors} headcount={headcount}/>}
     {sub==="foundation" && <Foundation expenses={expenses} income={income} setIncome={setIncome} settings={settings} tracker={tracker}/>}
     {sub==="housing" && <Housing expenses={expenses} income={income} settings={settings} tracker={tracker}/>}
@@ -3461,7 +3472,7 @@ function Budget({expenses,setExpenses,settings,setSettings,editor,tracker}){
   const lineActual=(r)=>actualByLine[r.id]||0;
   const patch=(id,field,val)=> setExpenses(expenses.map(r=>r.id===id?{...r,[field]:val}:r));
   const setApproval=(r,val)=> setExpenses(expenses.map(x=>x.id===r.id?{...x,approval:val,approver:(val==="Approved"||val==="Rejected")?(editor||"Team member"):x.approver}:x), `${val} budget line “${r.item}”`);
-  const addRow=(cat)=>{ const c=cat==="All categories"?(cats[1]||"New"):cat; setExpenses([...expenses,{id:uid("e"),category:c,item:"New line item",attendeeType:"All",entity:"Fraternity",description:"",quantity:0,unitCost:0,estimated:0,actual:0,...tierPatch("Non-grantable"),approval:"Draft",approver:"",scales:false}], `Added budget line in ${c}`); };
+  const addRow=(cat)=>{ const c=cat==="All categories"?(cats[1]||"New"):cat; setExpenses([...expenses,{id:uid("e"),category:c,item:"New line item",attendeeType:"All",entity:"Fraternity",description:"",quantity:0,unitCost:0,estimated:0,actual:0,...tierPatch("Non-grantable"),approval:"Draft",approver:"",scales:false,qbCategory:qbDefaultFor({category:c})}], `Added budget line in ${c}`); };
   const dupRow=(r)=> setExpenses([...expenses, {...r, id:uid("e"), item:r.item+" (copy)", approval:"Draft", approver:""}], `Duplicated line “${r.item}”`);
   const delRow=(r)=> setExpenses(expenses.filter(x=>x.id!==r.id), `Deleted budget line “${r.item}”`);
 
@@ -3502,7 +3513,7 @@ function Budget({expenses,setExpenses,settings,setSettings,editor,tracker}){
           <div className="flex items-center gap-3">{act>0 && <span className="text-[11px] font-semibold" style={{color:over?"#f0a58c":(used>=settings.varianceThreshold?C.gold:"#a9c3c1")}}>{pct(used)} used</span>}<span style={{color:C.gold}} className="font-semibold text-sm">{usd(sub)}</span></div>
         </div>
         <div className="overflow-x-auto"><table className="w-full text-sm" style={{borderCollapse:"collapse"}}>
-          <thead><tr style={{color:C.muted}} className="text-[11px] uppercase tracking-wide">{["Line item","Serves","Pays","Qty","Unit","Estimate","Actual ⤵ tracker","Remaining","Grant","Approval","To students",""].map((h,i)=><th key={i} className="text-left font-semibold px-3 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
+          <thead><tr style={{color:C.muted}} className="text-[11px] uppercase tracking-wide">{["Line item","Serves","Pays","QB category","Qty","Unit","Estimate","Actual ⤵ tracker","Remaining","Grant","Approval","To students",""].map((h,i)=><th key={i} className="text-left font-semibold px-3 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
           <tbody>{rows.map(r=>{ const eff=effEstimated(r,settings); const act=lineActual(r); const rem=eff-act; const ss=studentShare(r,settings); const lineOver=act>eff; const scaledQty=effQty(r,settings);
             return <tr key={r.id} style={{borderBottom:`1px solid ${C.line}`,background:lineOver?"#fdf3ef":"transparent"}}>
               <td className="px-3 py-2"><TxtCell value={r.item} onChange={v=>patch(r.id,"item",v)} w={180}/>
@@ -3510,6 +3521,7 @@ function Budget({expenses,setExpenses,settings,setSettings,editor,tracker}){
                   <label className="flex items-center gap-1 text-[10px] cursor-pointer" style={{color:r.scales?C.nile:C.muted}} title="Scales with attendee count from Income"><input type="checkbox" checked={!!r.scales} onChange={e=>patch(r.id,"scales",e.target.checked)} style={{accentColor:C.nile}}/>scales</label></div></td>
               <td className="px-3 py-2"><Select value={r.attendeeType} onChange={v=>patch(r.id,"attendeeType",v)} options={ATTENDEE_TYPES} w={98}/></td>
               <td className="px-3 py-2"><Select value={r.entity} onChange={v=>patch(r.id,"entity",v)} options={ENTITIES} w={108} color={ENTITY_COLORS[r.entity]}/></td>
+              <td className="px-3 py-2"><QbSelect value={r.qbCategory||""} onChange={v=>patch(r.id,"qbCategory",v)} w={170}/><div className="text-[10px]" style={{color:C.muted}}>{qbClass(r.entity)}</div></td>
               <td className="px-3 py-2">{r.scales ? <span title="Tracks attendee count from Income" className="inline-flex items-center gap-1 text-sm font-medium" style={{color:C.nile}}><Users size={12}/>{scaledQty}</span> : <NumCell value={r.quantity} onChange={v=>patch(r.id,"quantity",v)} w={60}/>}</td>
               <td className="px-3 py-2"><NumCell value={r.unitCost} onChange={v=>patch(r.id,"unitCost",v)} prefix="$" w={74} step="0.01"/></td>
               <td className="px-3 py-2">{(r.scales&&r.unitCost>0) ? <span className="font-semibold" style={{color:C.nile}}>{usd(eff)}</span> : ((r.quantity>0&&r.unitCost>0)?<span className="font-semibold">{usd(rowEstimated(r))}</span>:<NumCell value={r.estimated} onChange={v=>patch(r.id,"estimated",v)} prefix="$" w={88}/>)}</td>
@@ -3529,22 +3541,421 @@ function Budget({expenses,setExpenses,settings,setSettings,editor,tracker}){
 /* strip derived fields before saving settings */
 function realSettings(s){ const {totalAttendees,studentCount,_hc,...rest}=s; return rest; }
 
+/* ============================== FINANCE: receipts, imports, monthly close ====================== */
+const todayISO2=()=>new Date().toISOString().slice(0,10);
+function SourceBadge({r,locked}){
+  const open=async()=>{ const u=await receiptLink(r.receiptPath); if(u) window.open(u,"_blank","noopener"); else window.alert("Couldn't open the receipt. Check that supabase/04_finance_receipts.sql has been run."); };
+  const pill=r.verified?{t:"In QuickBooks",c:C.pos}:(r.source==="receipt"?{t:"Receipt · not in QB",c:C.warn}:{t:"Manual · not in QB",c:C.muted});
+  return <div className="flex flex-col gap-0.5">
+    <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full w-fit" style={{background:pill.c+"1f",color:pill.c}}>{r.verified&&<Check size={11} style={{display:"inline",marginRight:3}}/>}{pill.t}</span>
+    {r.receiptPath&&<button onClick={open} className="text-[11px] font-semibold text-left flex items-center gap-1" style={{color:C.nile}}><FileText size={11}/>Receipt</button>}
+    {r.qbDiff&&<span className="text-[10px] flex items-center gap-1" style={{color:C.goldInk}} title={r.qbDiff}><AlertTriangle size={11}/>QB coded differently</span>}
+    {locked&&<span className="text-[10px]" style={{color:C.muted}}>Month closed</span>}
+  </div>;
+}
+function LineSelect({expenses,value,onChange,w=230}){
+  const byCat=useMemo(()=>{ const g={}; (expenses||[]).forEach(e=>{(g[e.category]=g[e.category]||[]).push(e);}); return g; },[expenses]);
+  return <select value={value||""} onChange={e=>onChange(e.target.value)} className="px-2 py-1 text-sm outline-none rounded-md" style={{border:`1px solid ${value?C.line:C.warn}`,background:"#fff",width:w,color:value?C.ink:C.warn}}>
+    <option value="">— budget line —</option>
+    {Object.entries(byCat).map(([cat,rows])=><optgroup key={cat} label={cat}>{rows.map(e=><option key={e.id} value={e.id}>{e.item}</option>)}</optgroup>)}
+  </select>;
+}
+function Finance({expenses,income,setIncome,tracker,setTracker,settings,fin,setFin,editor,go}){
+  const [view,setView]=useState("report");
+  const F=fin||SEED_FIN;
+  const lastOf=(type)=>(F.imports||[]).filter(i=>i.type===type).sort((a,b)=>b.at.localeCompare(a.at))[0];
+  const pendingReceipts=(tracker||[]).filter(t=>t.source==="receipt"&&!t.verified).length;
+  const VIEWS=[{id:"report",label:"Monthly report"},{id:"receipt",label:"Add receipt"},{id:"qb",label:"Import QuickBooks"},{id:"reg",label:"Import registrations"}];
+  const lq=lastOf("quickbooks"), lr=lastOf("registration");
+  return <div className="space-y-5">
+    <SectionTitle sub="The monthly cycle: log receipts as you spend, import the QuickBooks export to verify them and pick up everything else, import Casey's registration export, clear the open items, then close the month and send Courtney the report.">Finance &amp; Monthly Report</SectionTitle>
+    <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))"}}>
+      <Kpi label="Receipts waiting on QuickBooks" value={pendingReceipts} sub={pendingReceipts?"verified at the next QB import":"none"} tone={pendingReceipts?C.warn:C.pos}/>
+      <Kpi label="Last QuickBooks import" value={lq?lq.at.slice(0,10):"—"} sub={lq?`${lq.added} added · ${lq.matched} matched`:"not yet"} tone={C.nile}/>
+      <Kpi label="Last registration import" value={lr?lr.at.slice(0,10):"—"} sub={lr?`${lr.counted} orders counted`:"not yet"} tone={C.nile}/>
+      <Kpi label="Months closed" value={Object.keys(F.closes||{}).length} sub={Object.keys(F.closes||{}).sort().slice(-1)[0]?`latest ${FIN.monthLabel(Object.keys(F.closes).sort().slice(-1)[0])}`:"none yet"} tone={C.deep}/>
+    </div>
+    <div className="flex items-center rounded-md overflow-x-auto max-w-full w-fit" style={{border:`1px solid ${C.line}`}}>
+      {VIEWS.map(v=><button key={v.id} onClick={()=>setView(v.id)} className="px-4 py-2 text-sm font-semibold whitespace-nowrap" style={{background:view===v.id?C.nile:"#fff",color:view===v.id?"#fff":C.ink}}>{v.label}</button>)}
+    </div>
+    {view==="report"&&<MonthlyReport expenses={expenses} income={income} tracker={tracker} settings={settings} fin={F} setFin={setFin} editor={editor} go={go}/>}
+    {view==="receipt"&&<ReceiptForm expenses={expenses} tracker={tracker} setTracker={setTracker} closes={F.closes||{}} editor={editor}/>}
+    {view==="qb"&&<QuickBooksImport expenses={expenses} tracker={tracker} setTracker={setTracker} fin={F} setFin={setFin} editor={editor} go={go}/>}
+    {view==="reg"&&<RegistrationImport income={income} setIncome={setIncome} fin={F} setFin={setFin}/>}
+  </div>;
+}
+
+function ReceiptForm({expenses,tracker,setTracker,closes,editor}){
+  const empty={date:todayISO2(),vendor:"",cost:0,desc:"",budgetLineId:"",account:"",method:"Card",requestedBy:editor||""};
+  const [f,setF]=useState(empty); const [file,setFile]=useState(null); const [busy,setBusy]=useState(false); const [msg,setMsg]=useState("");
+  const fileRef=useRef(null);
+  const line=(expenses||[]).find(e=>e.id===f.budgetLineId);
+  const set=(k,v)=>setF(p=>{ const n={...p,[k]:v}; if(k==="budgetLineId"&&!p.accountTouched){ const ln=(expenses||[]).find(e=>e.id===v); n.account=(ln&&ln.qbCategory)||""; } if(k==="account") n.accountTouched=true; return n; });
+  const ok=f.date&&f.vendor.trim()&&f.cost>0&&!closes[FIN.monthOf(f.date)];
+  const save=async()=>{
+    if(!ok) return; setBusy(true); setMsg("");
+    let receiptPath="";
+    if(file){ const up=await uploadReceipt(file); if(up.error){ setBusy(false); setMsg(`The receipt file didn't upload (${up.error}). Run supabase/04_finance_receipts.sql, or save without the file.`); return; } receiptPath=up.path; }
+    const entry={id:uid("t"),date:f.date,vendor:f.vendor.trim(),cost:Number(f.cost)||0,desc:f.desc,category:line?line.category:"",subcategory:"",dept:"DSP",project:"Miami 2027 Convention",
+      account:f.account,method:f.method,pstatus:f.method==="Reimbursement"?"Requested":"Paid",requestedBy:f.requestedBy,approvedBy:"",approvalDate:"",contractReq:false,contractSigned:false,
+      grantable:false,grantPct:0,budgetLineId:f.budgetLineId,source:"receipt",verified:false,receiptPath,addedBy:editor||""};
+    setTracker([entry,...(tracker||[])], `Logged receipt: ${entry.vendor} ${usd(entry.cost)}`);
+    setF({...empty,date:f.date,method:f.method}); setFile(null); if(fileRef.current) fileRef.current.value=""; setBusy(false);
+    setMsg(`Saved. ${entry.vendor} is in the Expense Tracker as “Receipt · not in QB” until the QuickBooks import matches it.`);
+  };
+  const recent=(tracker||[]).filter(t=>t.source==="receipt").slice(0,8);
+  return <div className="space-y-4">
+    <Card>
+      <div className="grid gap-4" style={{gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))"}}>
+        <Field label="Date on receipt"><input type="date" value={f.date} onChange={e=>set("date",e.target.value)} className="px-2 py-1.5 text-sm rounded-md outline-none w-full" style={{border:`1px solid ${C.line}`}}/></Field>
+        <Field label="Vendor / payee"><input value={f.vendor} onChange={e=>set("vendor",e.target.value)} placeholder="As it'll appear in QuickBooks" className="px-2 py-1.5 text-sm rounded-md outline-none w-full" style={{border:`1px solid ${C.line}`}}/></Field>
+        <Field label="Total"><NumCell value={f.cost} onChange={v=>set("cost",v)} prefix="$" w={140} step="0.01"/></Field>
+        <Field label="Paid with"><Select value={f.method} onChange={v=>set("method",v)} options={PAY_METHOD} w={180}/></Field>
+        <Field label="Budget line"><LineSelect expenses={expenses} value={f.budgetLineId} onChange={v=>set("budgetLineId",v)} w={260}/></Field>
+        <Field label="QuickBooks category"><QbSelect value={f.account} onChange={v=>set("account",v)} w={260}/></Field>
+        <Field label="What it was for"><input value={f.desc} onChange={e=>set("desc",e.target.value)} placeholder="e.g. Site visit Uber, MIA → hotel" className="px-2 py-1.5 text-sm rounded-md outline-none w-full" style={{border:`1px solid ${C.line}`}}/></Field>
+        <Field label="Receipt (photo or PDF)"><input ref={fileRef} type="file" accept="image/*,application/pdf" onChange={e=>setFile(e.target.files[0]||null)} className="text-sm"/></Field>
+      </div>
+      {closes[FIN.monthOf(f.date)]&&<p className="text-sm mt-3" style={{color:C.neg}}>{FIN.monthLabel(FIN.monthOf(f.date))} is closed. Reopen it under Monthly report, or date the receipt in an open month.</p>}
+      <div className="flex items-center gap-3 mt-4">
+        <button disabled={!ok||busy} onClick={save} className="px-4 py-2 rounded-md text-sm font-semibold text-white flex items-center gap-2" style={{background:ok?C.deep:C.seafoam}}>{busy?<Loader2 size={15} className="animate-spin"/>:<Plus size={15}/>}Save receipt</button>
+        {msg&&<span className="text-sm" style={{color:msg.startsWith("Saved")?C.pos:C.neg}}>{msg}</span>}
+      </div>
+    </Card>
+    {recent.length>0&&<Card pad={false}>
+      <Bar2 title="Recent receipts" right={`${recent.filter(r=>!r.verified).length} not yet in QuickBooks`}/>
+      <table className="w-full text-sm" style={{borderCollapse:"collapse"}}><tbody>{recent.map(r=><tr key={r.id} style={{borderBottom:`1px solid ${C.line}`}}>
+        <td className="px-4 py-2">{r.date}</td><td className="px-3 py-2 font-medium">{r.vendor}</td><td className="px-3 py-2">{usd(r.cost)}</td><td className="px-3 py-2" style={{color:C.muted}}>{qbLabel(r.account)}</td><td className="px-3 py-2"><SourceBadge r={r}/></td></tr>)}</tbody></table>
+    </Card>}
+  </div>;
+}
+
+function QuickBooksImport({expenses,tracker,setTracker,fin,setFin,editor,go}){
+  const [parsed,setParsed]=useState(null); const [plan,setPlan]=useState([]); const [classes,setClasses]=useState({}); const [err,setErr]=useState(""); const [done,setDone]=useState(null); const [fname,setFname]=useState("");
+  const fileRef=useRef(null);
+  const closes=fin.closes||{};
+  const onFile=(f)=>{ setDone(null); setErr(""); setFname(f.name); const rd=new FileReader(); rd.onload=()=>{
+    const res=FIN.parseQuickBooks(String(rd.result||"")); if(res.error){ setErr(res.error); setParsed(null); return; }
+    if(!res.rows.length){ setErr("No expense transactions found in that file."); setParsed(null); return; }
+    const cls={}; res.rows.forEach(r=>{ cls[r.cls||"(no class)"]=true; }); setClasses(cls); setParsed(res);
+    setPlan(FIN.planQuickBooks(res.rows,tracker,expenses,fin.vendorRules||{}).map(p=>closes[FIN.monthOf(p.row.date)]&&p.action!=="skip"?{...p,action:"skip",note:"month is closed"}:p)); }; rd.readAsText(f); };
+  const shown=plan.filter(p=>classes[p.row.cls||"(no class)"]);
+  const edit=(i,k,v)=>setPlan(plan.map(p=>p.i===i?{...p,[k]:v}:p));
+  const counts={new:shown.filter(p=>p.action==="new").length,match:shown.filter(p=>p.action==="match").length,skip:shown.filter(p=>p.action==="skip").length};
+  const noLine=shown.filter(p=>p.action==="new"&&!p.lineId).length;
+  const run=()=>{
+    const use=shown.filter(p=>p.action!=="skip");
+    const res=FIN.applyQuickBooks(tracker,use,uid,editor);
+    setTracker(res.tracker, `QuickBooks import (${fname}): ${res.added} added, ${res.matched} receipts verified`);
+    const rules={...(fin.vendorRules||{})}; use.forEach(p=>{ const v=FIN.normVendor(p.row.name); if(v&&p.lineId) rules[v]=p.lineId; });
+    setFin({...fin,vendorRules:rules,imports:[...(fin.imports||[]),{type:"quickbooks",at:new Date().toISOString(),file:fname,added:res.added,matched:res.matched,by:editor||""}].slice(-60)}, `Saved QuickBooks import log + vendor rules`);
+    setDone(res); setParsed(null); setPlan([]); if(fileRef.current) fileRef.current.value="";
+  };
+  const ACT_COLOR={new:C.nile,match:C.pos,skip:C.muted};
+  return <div className="space-y-4">
+    <Card style={{borderColor:C.seafoam}}>
+      <h3 className="font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Export from QuickBooks</h3>
+      <ol className="text-sm mt-2 space-y-1 list-decimal pl-5" style={{color:C.ink}}>
+        <li>Reports → <b>Transaction Detail by Account</b>.</li>
+        <li>Report period: the month you're closing (or "This fiscal year to date"; re-imports skip what's already here).</li>
+        <li>Filter → <b>Project</b> (or Customer) = Miami 2027 Convention. If you don't use projects, filter <b>Class</b> = 90-Convention, plus 20-Foundation / 75-Housing for their convention lines.</li>
+        <li>Add the <b>Class</b> column if it's hidden, run it, then Export → <b>Export to CSV</b>.</li>
+      </ol>
+      <div className="flex items-center gap-3 mt-3">
+        <button onClick={()=>fileRef.current&&fileRef.current.click()} className="px-3 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5 text-white" style={{background:C.deep}}><Upload size={15}/>Choose QuickBooks CSV</button>
+        <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={e=>{ if(e.target.files[0]) onFile(e.target.files[0]); }}/>
+        <span className="text-xs" style={{color:C.muted}}>Read on this computer. Nothing changes until you press Import.</span>
+      </div>
+      {err&&<p className="text-sm mt-2" style={{color:C.neg}}>{err}</p>}
+      {done&&<p className="text-sm mt-2" style={{color:C.pos}}>Imported: {done.added} new entries, {done.matched} receipts or logged entries verified. <button className="font-semibold underline" onClick={()=>go&&go("tracker")}>Open the Expense Tracker</button></p>}
+    </Card>
+    {parsed&&<>
+      <div className="flex flex-wrap items-center gap-4 text-sm">
+        <span className="font-semibold">{fname}</span>
+        <span>Classes:</span>{Object.keys(classes).map(c=><label key={c} className="flex items-center gap-1.5"><input type="checkbox" checked={classes[c]} onChange={e=>setClasses({...classes,[c]:e.target.checked})} style={{accentColor:C.deep}}/>{c}</label>)}
+        {parsed.incomeRows>0&&<span style={{color:C.muted}}>{parsed.incomeRows} income rows ignored (income comes from the registration import)</span>}
+      </div>
+      <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
+        <Kpi label="New entries" value={counts.new} sub={noLine?`${noLine} need a budget line`:"all have a line"} tone={noLine?C.warn:C.nile}/>
+        <Kpi label="Verify existing" value={counts.match} sub="receipts / logged entries" tone={C.pos}/>
+        <Kpi label="Skip" value={counts.skip} sub="already imported or closed month" tone={C.muted}/>
+      </div>
+      <Card pad={false} style={{overflow:"hidden"}}>
+        <div className="overflow-x-auto"><table className="text-sm" style={{borderCollapse:"collapse",minWidth:1200}}>
+          <thead><tr style={{background:C.deep,color:"#dfe9e8"}} className="text-[11px] uppercase tracking-wide">{["Action","Date","Payee","Memo","Class","QuickBooks category","Budget line","Amount","Why"].map(h=><th key={h} className="text-left font-semibold px-3 py-2 whitespace-nowrap">{h}</th>)}</tr></thead>
+          <tbody>{shown.map(p=><tr key={p.i} style={{borderBottom:`1px solid ${C.line}`,opacity:p.action==="skip"?0.55:1}}>
+            <td className="px-3 py-2"><select value={p.action} onChange={e=>edit(p.i,"action",e.target.value)} className="px-2 py-1 text-sm rounded-md font-semibold" style={{border:`1px solid ${C.line}`,color:ACT_COLOR[p.action]}}>
+              <option value="new">Add new</option>{p.receiptId&&<option value="match">Verify match</option>}<option value="skip">Skip</option></select></td>
+            <td className="px-3 py-2 whitespace-nowrap">{p.row.date}</td>
+            <td className="px-3 py-2 font-medium">{p.row.name||"—"}</td>
+            <td className="px-3 py-2" style={{color:C.muted,maxWidth:220}}>{p.row.memo}</td>
+            <td className="px-3 py-2 whitespace-nowrap" style={{color:C.muted}}>{p.row.cls||"—"}</td>
+            <td className="px-3 py-2"><QbSelect value={p.qbCategory} onChange={v=>edit(p.i,"qbCategory",v)} w={210} warnBlank/>{!p.qbCategory&&<div className="text-[10px]" style={{color:C.warn}}>QB account: {p.row.account}</div>}</td>
+            <td className="px-3 py-2">{p.action==="skip"?<span style={{color:C.muted}}>—</span>:<LineSelect expenses={expenses} value={p.lineId} onChange={v=>edit(p.i,"lineId",v)} w={230}/>}</td>
+            <td className="px-3 py-2 font-semibold whitespace-nowrap" style={{color:p.row.amount<0?C.pos:C.ink}}>{p.row.amount<0?"−":""}${Math.abs(p.row.amount).toLocaleString(undefined,{minimumFractionDigits:2})}</td>
+            <td className="px-3 py-2 text-[12px]" style={{color:p.weak?C.warn:C.muted}}>{p.note}</td>
+          </tr>)}</tbody>
+        </table></div>
+      </Card>
+      <div className="flex items-center gap-3">
+        <button onClick={run} disabled={!counts.new&&!counts.match} className="px-4 py-2 rounded-md text-sm font-semibold text-white flex items-center gap-2" style={{background:(counts.new||counts.match)?C.deep:C.seafoam}}><Check size={15}/>Import {counts.new} new · verify {counts.match}</button>
+        <button onClick={()=>{ setParsed(null); setPlan([]); }} className="px-3 py-2 rounded-md text-sm font-semibold" style={{border:`1px solid ${C.line}`,background:"#fff"}}>Cancel</button>
+        {noLine>0&&<span className="text-sm" style={{color:C.warn}}>Entries without a budget line still import; tag them later in the tracker.</span>}
+      </div>
+    </>}
+  </div>;
+}
+
+function RegistrationImport({income,setIncome,fin,setFin}){
+  const [parsed,setParsed]=useState(null); const [cols,setCols]=useState({}); const [map,setMap]=useState({}); const [err,setErr]=useState(""); const [done,setDone]=useState(""); const [fname,setFname]=useState("");
+  const fileRef=useRef(null);
+  const targets=useMemo(()=>FIN.incomeTargets(income||{}),[income]);
+  const onFile=(f)=>{ setDone(""); setErr(""); setFname(f.name); const rd=new FileReader(); rd.onload=()=>{
+    const p=FIN.parseExport(String(rd.result||"")); if(p.error){ setErr(p.error); return; }
+    const c=FIN.guessColumns(p.headers); setParsed(p); setCols(c); }; rd.readAsText(f); };
+  const values=useMemo(()=>{ if(!parsed||cols.ticket<0) return []; const m={}; parsed.rows.forEach(r=>{ const v=String(r[cols.ticket]??"").trim(); if(v) m[v]=(m[v]||0)+1; }); return Object.entries(m).sort((a,b)=>b[1]-a[1]); },[parsed,cols.ticket]);
+  useEffect(()=>{ const saved=fin.ticketMap||{}; const m={}; values.forEach(([v])=>{ m[v]=saved[v]!==undefined?saved[v]:FIN.guessTarget(v,income||{}); }); setMap(m); },[values]);
+  const agg=useMemo(()=>parsed&&cols.ticket>=0?FIN.aggregateExport(parsed,cols,map):null,[parsed,cols,map]);
+  const colSel=(k,label)=><Field label={label}><select value={cols[k]??-1} onChange={e=>setCols({...cols,[k]:Number(e.target.value)})} className="px-2 py-1 text-sm rounded-md" style={{border:`1px solid ${C.line}`,width:190}}><option value={-1}>— none —</option>{parsed.headers.map((h,i)=><option key={i} value={i}>{h}</option>)}</select></Field>;
+  const curOf=(key)=>{ const [sec,id]=key.split(":"); const r=(income[sec]||[]).find(x=>x.id===id)||{}; return sec==="addons"?{qty:r.actualAttendees||0,total:r.actualRevenue||0}:sec==="items"?{qty:r.actualQty||0,total:r.actualRevenue||0}:{qty:r.actualQty||0,total:r.actualTotal||0}; };
+  const unm=agg?Object.keys(agg.unmapped).length:0;
+  const run=()=>{
+    const next=FIN.applyIncomeActuals(income,agg.byTarget);
+    setIncome(next, `Registration import (${fname}): ${agg.counted} orders, ${usd(agg.total)}`);
+    const date=todayISO2(); const hist=(fin.incomeHistory||[]).filter(h=>h.date!==date).concat([{date,snap:FIN.incomeSnapshot(next)}]).slice(-400);
+    setFin({...fin,ticketMap:{...(fin.ticketMap||{}),...map},incomeHistory:hist,imports:[...(fin.imports||[]),{type:"registration",at:new Date().toISOString(),file:fname,counted:agg.counted,total:agg.total}].slice(-60)}, "Saved registration import snapshot + ticket mapping");
+    setDone(`Income actuals updated from ${agg.counted} orders (${usd(agg.total)}). Today's snapshot is saved for the monthly report.`); setParsed(null); if(fileRef.current) fileRef.current.value="";
+  };
+  return <div className="space-y-4">
+    <Card style={{borderColor:C.seafoam}}>
+      <h3 className="font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Import Casey's registration / order export</h3>
+      <p className="text-sm mt-1">Use the <b>full export of all orders to date</b>, every time. The Hub recounts each ticket type and replaces the actuals on the Income tab. Refunded, cancelled and failed orders are left out. Each import saves a dated snapshot, which is how the monthly report shows what sold during the month.</p>
+      <div className="flex items-center gap-3 mt-3">
+        <button onClick={()=>fileRef.current&&fileRef.current.click()} className="px-3 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5 text-white" style={{background:C.deep}}><Upload size={15}/>Choose export CSV</button>
+        <input ref={fileRef} type="file" accept=".csv,text/csv" className="hidden" onChange={e=>{ if(e.target.files[0]) onFile(e.target.files[0]); }}/>
+      </div>
+      {err&&<p className="text-sm mt-2" style={{color:C.neg}}>{err}</p>}
+      {done&&<p className="text-sm mt-2" style={{color:C.pos}}>{done}</p>}
+    </Card>
+    {parsed&&<>
+      <Card>
+        <h3 className="font-semibold text-sm mb-3" style={{fontFamily:"Montserrat,sans-serif"}}>1. Which columns are which ({parsed.rows.length} rows in {fname})</h3>
+        <div className="flex flex-wrap gap-4">{colSel("ticket","Ticket / product")}{colSel("amount","Amount paid")}{colSel("qty","Quantity")}{colSel("status","Payment status")}{colSel("date","Order date")}</div>
+        {cols.amount>=0&&/total|price/i.test(parsed.headers[cols.amount]||"")&&<p className="text-xs mt-2" style={{color:C.warn}}>If people are on payment plans, pick the column with the amount actually paid, not the order total.</p>}
+      </Card>
+      {cols.ticket>=0&&<Card pad={false}>
+        <Bar2 title="2. Match each ticket type to an Income line" right={unm?`${unm} not matched yet`:"all matched"}/>
+        <table className="w-full text-sm" style={{borderCollapse:"collapse"}}>
+          <thead><tr className="text-[11px] uppercase tracking-wide" style={{color:C.muted}}>{["In the export","Rows","Counts toward","Sold (new)","Now on Income tab"].map(h=><th key={h} className="text-left font-semibold px-4 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
+          <tbody>{values.map(([v,n])=>{ const t=map[v]||""; const a=t&&t!=="ignore"&&agg?agg.byTarget[t]:null; const cur=t&&t!=="ignore"?curOf(t):null;
+            return <tr key={v} style={{borderBottom:`1px solid ${C.line}`}}>
+              <td className="px-4 py-2 font-medium">{v}</td><td className="px-4 py-2">{n}</td>
+              <td className="px-4 py-2"><select value={t} onChange={e=>setMap({...map,[v]:e.target.value})} className="px-2 py-1 text-sm rounded-md" style={{border:`1px solid ${t?C.line:C.warn}`,width:330,color:t?C.ink:C.warn}}>
+                <option value="">— choose —</option><option value="ignore">Ignore (not income we track)</option>{targets.map(x=><option key={x.key} value={x.key}>{x.label}</option>)}</select></td>
+              <td className="px-4 py-2">{a?`${a.qty} · ${usd(a.total)}`:"—"}</td>
+              <td className="px-4 py-2" style={{color:C.muted}}>{cur?`${cur.qty} · ${usd(cur.total)}`:"—"}</td>
+            </tr>; })}</tbody>
+        </table>
+      </Card>}
+      {agg&&<div className="flex items-center gap-3 flex-wrap">
+        <button onClick={run} className="px-4 py-2 rounded-md text-sm font-semibold text-white flex items-center gap-2" style={{background:C.deep}}><Check size={15}/>Update Income actuals ({agg.counted} orders · {usd(agg.total)})</button>
+        <span className="text-sm" style={{color:C.muted}}>{agg.excluded} refunded/cancelled left out{unm?` · ${unm} ticket type${unm>1?"s":""} not matched (left out)`:""}</span>
+      </div>}
+    </>}
+  </div>;
+}
+
+function MonthlyReport({expenses,income,tracker,settings,fin,setFin,editor,go}){
+  const months=useMemo(()=>{ const out=[]; let d=new Date(2026,6,1); const stop=new Date(2027,8,1); while(d<=stop){ out.push(`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}`); d=new Date(d.getFullYear(),d.getMonth()+1,1); } return out; },[]);
+  const cur=todayISO2().slice(0,7);
+  const [month,setMonth]=useState(months.includes(cur)?cur:months[months.length-1]);
+  const [note,setNote]=useState((fin.notes||{})[month]||"");
+  useEffect(()=>{ setNote((fin.notes||{})[month]||""); },[month]);
+  const rep=useMemo(()=>FIN.buildMonthReport({month,expenses,tracker,income,estimate:(e)=>effEstimated(e,settings),history:fin.incomeHistory||[],closes:fin.closes||{}}),[month,expenses,tracker,income,settings,fin]);
+  const html=()=>FIN.reportHTML(rep,{preparedBy:editor||"Andrew Thomas",note});
+  const fname=`Convention Monthly Report ${month}`;
+  const saveNote=()=>setFin({...fin,notes:{...(fin.notes||{}),[month]:note}});
+  const print=()=>{ const w=window.open("","_blank"); if(!w){ window.alert("Allow pop-ups for the Hub to print the report."); return; } w.document.write(html()); w.document.close(); setTimeout(()=>w.print(),400); };
+  const openCount=rep.open.unverified.length+rep.open.noLine.length+rep.open.noCategory.length;
+  const close=()=>{ if(openCount&&!window.confirm(`${openCount} open item${openCount>1?"s":""} remain for ${rep.label}. Close the month anyway?`)) return;
+    const monthEnd=`${month}-${String(new Date(+month.slice(0,4),+month.slice(5,7),0).getDate()).padStart(2,"0")}`;
+    const has=(fin.incomeHistory||[]).some(h=>h.date.slice(0,7)===month);
+    const hist=has?(fin.incomeHistory||[]):[...(fin.incomeHistory||[]),{date:todayISO2()<monthEnd?todayISO2():monthEnd,snap:FIN.incomeSnapshot(income)}];
+    setFin({...fin,incomeHistory:hist,notes:{...(fin.notes||{}),[month]:note},closes:{...(fin.closes||{}),[month]:{closedAt:todayISO2(),by:editor||"",spentMonth:rep.spentMonth,spentToDate:rep.spentToDate,incToDate:rep.incToDate}}}, `Closed ${rep.label}`); };
+  const reopen=()=>{ if(!window.confirm(`Reopen ${rep.label}? Its tracker entries become editable again.`)) return; const c={...(fin.closes||{})}; delete c[month]; setFin({...fin,closes:c}, `Reopened ${rep.label}`); };
+  const emailText=`Hi Courtney,\n\nAttached is the Miami 2027 convention finance report for ${rep.label}.\n\n• Spent this month: ${usd(rep.spentMonth)} · to date ${usd(rep.spentToDate)} of ${usd(rep.budget)} (${pct(rep.budget?rep.spentToDate/rep.budget:0)})\n• Income to date: ${usd(rep.incToDate)} of ${usd(rep.incBudget)} earned-income budget; ${rep.paidRegs} of ${rep.budPaidRegs} paid registrations\n• Open items: ${openCount?`${rep.open.unverified.length} receipts not yet in QuickBooks, ${rep.open.noLine.length} untagged`:"none"}\n${note?`\n${note}\n`:""}\nThe CSV has the GL-level detail and the month's transactions.\n\nAndrew`;
+  const btn="px-3 py-2 rounded-md text-sm font-semibold flex items-center gap-1.5";
+  return <div className="space-y-4">
+    <Card>
+      <div className="flex flex-wrap items-end gap-4">
+        <Field label="Month"><Select value={month} onChange={setMonth} options={months} w={130}/></Field>
+        <div className="text-sm"><b>{rep.label}</b> {rep.closed?<Pill text={`Closed ${rep.closed.closedAt}`} color={C.pos}/>:<Pill text="Open" color={C.warn}/>}</div>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button onClick={()=>downloadFile(html(),`${fname}.doc`,"application/msword")} className={btn} style={{background:C.deep,color:"#fff"}}><FileText size={15}/>Report (.doc)</button>
+          <button onClick={print} className={btn} style={{background:C.chip,color:C.deep}}><Download size={15}/>Print / PDF</button>
+          <button onClick={()=>downloadFile(FIN.reportCSV(rep),`${fname}.csv`,"text/csv")} className={btn} style={{background:C.chip,color:C.deep}}><FileSpreadsheet size={15}/>CSV</button>
+          <button onClick={()=>{ navigator.clipboard&&navigator.clipboard.writeText(emailText); }} className={btn} style={{background:C.chip,color:C.deep}} title={emailText}><Mail size={15}/>Copy email</button>
+          {rep.closed?<button onClick={reopen} className={btn} style={{border:`1px solid ${C.line}`,background:"#fff"}}>Reopen month</button>
+            :<button onClick={close} className={btn} style={{background:C.gold,color:C.deep}}><Check size={15}/>Close month</button>}
+        </div>
+      </div>
+      <div className="mt-3"><Field label="Note for Courtney (prints at the top)"><textarea value={note} onChange={e=>setNote(e.target.value)} onBlur={saveNote} rows={2} className="w-full px-2 py-1.5 text-sm rounded-md outline-none" style={{border:`1px solid ${C.line}`}} placeholder="e.g. JW Marriott 2nd deposit posts in February; MODS balance due Jul 30."/></Field></div>
+    </Card>
+    <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
+      <Kpi label="Spent this month" value={usd(rep.spentMonth)} tone={C.deep}/>
+      <Kpi label="Spent to date" value={usd(rep.spentToDate)} sub={`${pct(rep.budget?rep.spentToDate/rep.budget:0)} of ${usd(rep.budget)}`} tone={C.nile}/>
+      <Kpi label="Income to date" value={usd(rep.incToDate)} sub={`${usd(rep.incMonth)} this month${rep.hasIncomeHistory?"":" (after 1st import)"}`} tone={C.pos}/>
+      <Kpi label="Paid registrations" value={`${rep.paidRegs} / ${rep.budPaidRegs}`} sub={`${pct(rep.pace.sold)} sold · ${pct(rep.pace.elapsed)} of sales window gone`} tone={rep.pace.sold+0.05<rep.pace.elapsed?C.warn:C.goldInk}/>
+    </div>
+    {openCount+rep.open.qbDiff.length>0&&<Card style={{borderColor:C.gold,background:C.goldSoft}}>
+      <h3 className="font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Open items before you close {rep.label}</h3>
+      <ul className="text-sm mt-2 space-y-1 list-disc pl-5">
+        {rep.open.unverified.length>0&&<li>{rep.open.unverified.length} receipt{rep.open.unverified.length>1?"s":""} not yet matched in QuickBooks ({usd(rep.open.unverified.reduce((a,t)=>a+(t.cost||0),0))}). Run the QuickBooks import.</li>}
+        {rep.open.noLine.length>0&&<li>{rep.open.noLine.length} transaction{rep.open.noLine.length>1?"s":""} without a budget line. <button className="font-semibold underline" onClick={()=>go&&go("tracker")}>Tag them</button></li>}
+        {rep.open.noCategory.length>0&&<li>{rep.open.noCategory.length} without a QuickBooks category.</li>}
+        {rep.open.qbDiff.length>0&&<li>{rep.open.qbDiff.length} coded differently in QuickBooks than on the receipt. Check with Courtney which is right.</li>}
+      </ul>
+    </Card>}
+    <Card pad={false} style={{overflow:"hidden"}}>
+      <Bar2 title="By QuickBooks category" right={`${usd(rep.spentMonth)} this month`}/>
+      <div className="overflow-x-auto"><table className="w-full text-sm" style={{borderCollapse:"collapse"}}>
+        <thead><tr className="text-[11px] uppercase tracking-wide" style={{color:C.muted}}>{["Category","Class","Budget","This month","To date","Remaining"].map(h=><th key={h} className="text-left font-semibold px-4 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
+        <tbody>{rep.glRows.map(r=><tr key={r.code+r.cls} style={{borderBottom:`1px solid ${C.line}`}}>
+          <td className="px-4 py-1.5">{r.label}</td><td className="px-4 py-1.5" style={{color:C.muted}}>{r.cls}</td><td className="px-4 py-1.5">{usd(r.budget)}</td>
+          <td className="px-4 py-1.5 font-semibold">{r.month?usd(r.month):"—"}</td><td className="px-4 py-1.5">{r.toDate?usd(r.toDate):"—"}</td>
+          <td className="px-4 py-1.5 font-semibold" style={{color:r.remaining<0?C.neg:C.ink}}>{usd(r.remaining)}</td></tr>)}</tbody>
+      </table></div>
+    </Card>
+    <Card pad={false} style={{overflow:"hidden"}}>
+      <Bar2 title="Income — registration and products" right={`${usd(rep.incToDate)} of ${usd(rep.incBudget)}`}/>
+      <div className="overflow-x-auto"><table className="w-full text-sm" style={{borderCollapse:"collapse"}}>
+        <thead><tr className="text-[11px] uppercase tracking-wide" style={{color:C.muted}}>{["Line","Budget qty","Sold","% of budget","Rate per paid reg (budget → actual)","To date","This month"].map(h=><th key={h} className="text-left font-semibold px-4 py-2" style={{borderBottom:`1px solid ${C.line}`}}>{h}</th>)}</tr></thead>
+        <tbody>{rep.inc.filter(x=>x.budgetQty||x.qty).map((x,i)=>{ const a=rep.attach.find(z=>z.label===x.label&&z.sec===x.sec);
+          return <tr key={i} style={{borderBottom:`1px solid ${C.line}`}}>
+          <td className="px-4 py-1.5"><span className="text-[10px] uppercase mr-2" style={{color:C.muted}}>{x.sec}</span>{x.label}</td><td className="px-4 py-1.5">{x.budgetQty}</td><td className="px-4 py-1.5 font-semibold">{x.qty}</td>
+          <td className="px-4 py-1.5">{x.budgetQty?pct(x.qty/x.budgetQty):"—"}</td><td className="px-4 py-1.5" style={{color:C.muted}}>{a?`${pct(a.budgetRate)} → ${pct(a.rate)}`:""}</td>
+          <td className="px-4 py-1.5">{usd(x.total)}</td><td className="px-4 py-1.5">{rep.hasIncomeHistory?usd(x.monthTotal):"—"}</td></tr>; })}</tbody>
+      </table></div>
+    </Card>
+  </div>;
+}
+
+/* ============================== QUICKBOOKS / BY GL ====================== */
+function QbSelect({value,onChange,w=180,warnBlank}){
+  const known=!value||QB_BY_CODE[value];
+  const blank=!value;
+  return <select value={value||""} onChange={e=>onChange(e.target.value)} title={value?qbLabel(value):"No QuickBooks category"} className="px-2 py-1 text-sm outline-none rounded-md font-medium" style={{border:`1px solid ${blank&&warnBlank?C.warn:C.line}`,background:"#fff",width:w,color:blank?(warnBlank?C.warn:C.muted):C.ink}}>
+    <option value="">— QuickBooks category —</option>
+    {!known&&<option value={value}>{value} (typed, not in list)</option>}
+    {QB_CATEGORIES.map(c=><option key={c.code} value={c.code}>{qbLabel(c.code)}</option>)}
+  </select>;
+}
+const GL_CLASSES=["90 Convention","20 Foundation","75 Housing"];
+function GLView({expenses,setExpenses,tracker,settings,go}){
+  const [open,setOpen]=useState({}); const [showEmpty,setShowEmpty]=useState(false);
+  const lineById=useMemo(()=>Object.fromEntries((expenses||[]).map(e=>[e.id,e])),[expenses]);
+  const data=useMemo(()=>{
+    const rows={}; const get=(code)=>rows[code]||(rows[code]={code,bud:{},act:{},lines:[],entries:[],inherited:0});
+    (expenses||[]).forEach(e=>{ const code=e.qbCategory||"__none"; const r=get(code); const cls=qbClass(e.entity); const est=effEstimated(e,settings); r.bud[cls]=(r.bud[cls]||0)+est; r.lines.push(e); });
+    (tracker||[]).forEach(t=>{ const ln=lineById[t.budgetLineId]; const code=t.account||(ln&&ln.qbCategory)||"__none"; const r=get(code); const cls=ln?qbClass(ln.entity):"90 Convention"; r.act[cls]=(r.act[cls]||0)+(t.cost||0); r.entries.push(t); if(!t.account&&ln&&ln.qbCategory) r.inherited++; });
+    const order=[...QB_CATEGORIES.map(c=>c.code)]; Object.keys(rows).forEach(k=>{ if(!order.includes(k)) order.push(k); });
+    return order.map(k=>rows[k]||{code:k,bud:{},act:{},lines:[],entries:[],inherited:0});
+  },[expenses,tracker,settings,lineById]);
+  const sum=(o)=>Object.values(o).reduce((a,b)=>a+b,0);
+  const totB=data.reduce((a,r)=>a+sum(r.bud),0), totA=data.reduce((a,r)=>a+sum(r.act),0);
+  const unmapped=(expenses||[]).filter(e=>!e.qbCategory).length;
+  const entriesBlank=(tracker||[]).filter(t=>!t.account).length;
+  const mismatched=(tracker||[]).filter(t=>{ const ln=lineById[t.budgetLineId]; return t.account&&ln&&ln.qbCategory&&ln.qbCategory!==t.account; }).length;
+  const shown=data.filter(r=>showEmpty||r.lines.length||r.entries.length);
+  const label=(code)=>code==="__none"?"No QuickBooks category yet":qbLabel(code);
+  const patchLine=(id,v)=>setExpenses(expenses.map(e=>e.id===id?{...e,qbCategory:v}:e), `Set QuickBooks category on “${lineById[id]?.item||id}”`);
+  const exportCSV=()=>{
+    const q=(x)=>`"${String(x??"").replace(/"/g,'""')}"`;
+    const head=["Account","QuickBooks Category","Class","Budget line","Budget category","Estimate","Actual (tracker)","Note"];
+    const out=[head.join(",")];
+    data.forEach(r=>{ const c=QB_BY_CODE[r.code];
+      r.lines.forEach(e=>{ const act=(tracker||[]).filter(t=>t.budgetLineId===e.id&&(t.account||e.qbCategory)===r.code).reduce((a,t)=>a+(t.cost||0),0);
+        out.push([c?c.acct:"",label(r.code),qbClass(e.entity),e.item,e.category,Math.round(effEstimated(e,settings)),act.toFixed(2),qbNoteFor(e)].map(q).join(",")); });
+      r.entries.filter(t=>{ const ln=lineById[t.budgetLineId]; return !ln||(ln.qbCategory||"__none")!==r.code; }).forEach(t=>{ const ln=lineById[t.budgetLineId];
+        out.push([c?c.acct:"",label(r.code),ln?qbClass(ln.entity):"90 Convention",`Tracker: ${t.vendor||""} ${t.date||""}`,ln?`(line: ${ln.item})`:"(no budget line)",0,(t.cost||0).toFixed(2),"Coded differently from its budget line"].map(q).join(",")); });
+    });
+    downloadFile(out.join("\n"),"convention_budget_by_GL.csv","text/csv"); };
+  return <div className="space-y-5">
+    <SectionTitle sub="Every budget line carries a QuickBooks category (GL line); class follows who pays. Budget rolls up by category from the lines. Actuals roll up from Expense Tracker entries by their own QuickBooks Category — a blank entry counts under its budget line's category until you set it.">Budget by GL (QuickBooks)</SectionTitle>
+    <div className="grid gap-3" style={{gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))"}}>
+      <Kpi label="Budget" value={usd(totB)} tone={C.deep}/><Kpi label="Actual logged" value={usd(totA)} tone={C.nile}/>
+      <Kpi label="Lines without a category" value={unmapped} sub={unmapped?"set below or apply the Dec 18 update":"all mapped"} tone={unmapped?C.warn:C.pos}/>
+      <Kpi label="Tracker entries, category blank" value={entriesBlank} sub={entriesBlank?"counted under line default":"all set"} tone={entriesBlank?C.warn:C.pos}/>
+      <Kpi label="Entries coded off their line" value={mismatched} sub="fine if QuickBooks coded it that way" tone={C.goldInk}/>
+    </div>
+    <div className="flex flex-wrap items-center gap-3">
+      <button onClick={exportCSV} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-semibold" style={{background:C.chip,color:C.deep}}><Download size={15}/>Export CSV for Courtney</button>
+      <label className="flex items-center gap-2 text-sm" style={{color:C.muted}}><input type="checkbox" checked={showEmpty} onChange={e=>setShowEmpty(e.target.checked)} style={{accentColor:C.deep}}/>Show categories with no lines</label>
+      {entriesBlank>0&&<button onClick={()=>go&&go("tracker")} className="text-sm font-semibold" style={{color:C.nile}}>Set tracker categories →</button>}
+    </div>
+    <Card pad={false} style={{overflow:"hidden"}}>
+      <div className="overflow-x-auto"><table className="w-full text-sm" style={{borderCollapse:"collapse",minWidth:980}}>
+        <thead><tr style={{background:C.deep,color:"#dfe9e8"}} className="text-[11px] uppercase tracking-wide">
+          {["QuickBooks category",...GL_CLASSES,"Budget","Actual","Remaining","Lines"].map(h=><th key={h} className="text-left font-semibold px-3 py-2 whitespace-nowrap">{h}</th>)}</tr></thead>
+        <tbody>{shown.map(r=>{ const b=sum(r.bud), a=sum(r.act), rem=b-a, isOpen=!!open[r.code];
+          return <React.Fragment key={r.code}>
+            <tr onClick={()=>setOpen({...open,[r.code]:!isOpen})} className="cursor-pointer" style={{borderBottom:`1px solid ${C.line}`,background:r.code==="__none"?"#fdf6e9":(a>b&&b>0?"#fdf3ef":"transparent")}}>
+              <td className="px-3 py-2 font-semibold whitespace-nowrap"><ChevronDown size={13} style={{display:"inline",transform:isOpen?"none":"rotate(-90deg)",color:C.muted}}/> {label(r.code)}</td>
+              {GL_CLASSES.map(c=><td key={c} className="px-3 py-2" style={{color:r.bud[c]?C.ink:C.muted}}>{r.bud[c]?usd(r.bud[c]):"—"}</td>)}
+              <td className="px-3 py-2 font-semibold">{usd(b)}</td>
+              <td className="px-3 py-2">{a?usd(a):<span style={{color:C.muted}}>—</span>}{r.inherited>0&&<span className="text-[10px] ml-1" style={{color:C.warn}} title="Entries with a blank QuickBooks Category, counted under their line's category">({r.inherited} inherited)</span>}</td>
+              <td className="px-3 py-2 font-semibold" style={{color:rem<0?C.neg:C.ink}}>{usd(rem)}</td>
+              <td className="px-3 py-2" style={{color:C.muted}}>{r.lines.length}{r.entries.length?` · ${r.entries.length} entries`:""}</td>
+            </tr>
+            {isOpen&&r.lines.map(e=><tr key={e.id} style={{borderBottom:`1px solid ${C.line}`,background:"#fafcfb"}}>
+              <td className="pl-8 pr-3 py-1.5" colSpan={2}><div className="font-medium">{e.item}</div><div className="text-[11px]" style={{color:C.muted}}>{e.category} · {qbClass(e.entity)}{qbNoteFor(e)?` · ${qbNoteFor(e)}`:""}</div></td>
+              <td className="px-3 py-1.5" colSpan={2}><span onClick={ev=>ev.stopPropagation()}><QbSelect value={e.qbCategory||""} onChange={v=>patchLine(e.id,v)} w={230}/></span></td>
+              <td className="px-3 py-1.5">{usd(effEstimated(e,settings))}</td>
+              <td className="px-3 py-1.5" colSpan={3} style={{color:C.muted}}>{(()=>{ const act=(tracker||[]).filter(t=>t.budgetLineId===e.id).reduce((a,t)=>a+(t.cost||0),0); return act?`${usd(act)} logged on this line`:""; })()}</td>
+            </tr>)}
+            {isOpen&&r.entries.filter(t=>{ const ln=lineById[t.budgetLineId]; return !ln||(ln.qbCategory||"__none")!==r.code; }).map(t=><tr key={t.id} style={{borderBottom:`1px solid ${C.line}`,background:"#fffaf4"}}>
+              <td className="pl-8 pr-3 py-1.5 text-[12px]" colSpan={5}>Tracker: {t.vendor||"(no vendor)"} {t.date?`· ${t.date}`:""} <span style={{color:C.muted}}>· {lineById[t.budgetLineId]?`line “${lineById[t.budgetLineId].item}” is ${qbLabel(lineById[t.budgetLineId].qbCategory)||"unmapped"}`:"not tagged to a budget line"}</span></td>
+              <td className="px-3 py-1.5" colSpan={3}>{usd(t.cost)}</td>
+            </tr>)}
+          </React.Fragment>; })}
+          <tr style={{background:C.chip}} className="font-semibold"><td className="px-3 py-2">Total</td>{GL_CLASSES.map(c=><td key={c} className="px-3 py-2">{usd(data.reduce((a,r)=>a+(r.bud[c]||0),0))}</td>)}<td className="px-3 py-2">{usd(totB)}</td><td className="px-3 py-2">{usd(totA)}</td><td className="px-3 py-2">{usd(totB-totA)}</td><td></td></tr>
+        </tbody>
+      </table></div>
+    </Card>
+    <Card style={{borderColor:C.gold,background:C.goldSoft}}>
+      <h3 className="font-semibold text-sm" style={{fontFamily:"Montserrat,sans-serif"}}>Open items for Courtney</h3>
+      <ul className="text-sm mt-2 space-y-1 list-disc pl-5">
+        <li>No budget line codes to <b>6731 Recognition-Chapter</b>. Denver budgeted $8,000 for chapter awards there. Add an awards line if awards are paid from convention.</li>
+        <li>Stripe / card processing fees (<b>6620 Merchant Account Fees</b>) aren't in the category list or the budget. Denver ran $6,528.</li>
+        <li>Denver coded board-meeting lines to class <b>10 GA</b>, not 90 Convention. Confirm the class for Governance & Board Meetings and Board Meeting Meals.</li>
+        <li>Staff Compensation ($6K) sits on Staff Bonus (Gift Cards). Confirm, or move it to payroll.</li>
+      </ul>
+    </Card>
+  </div>;
+}
+
 /* ============================== TRACKER ================================= */
-const TRK_COLS=[["date","Date","date",120],["vendor","Vendor / Payee","txt",150],["cost","Total Cost","num",100],["desc","Description","txt",180],["category","Category","txt",150],["subcategory","Subcategory","txt",130],["dept","Dept","txt",90],["project","Project","txt",110],["account","QuickBooks Account Line","txt",170],["method","Payment Method","sel",140],["pstatus","Payment Status","sel",140],["requestedBy","Requested By","txt",120],["approvedBy","Approved By","txt",120],["approvalDate","Approval Date","date",120],["contractReq","Contract Req?","chk",90],["contractSigned","Signed?","chk",80],["grantable","Grantable?","chk",90],["grantPct","Grant %","num",80]];
-function Tracker({tracker,setTracker,expenses,settings}){
-  const [q,setQ]=useState(""); const [statusF,setStatusF]=useState("All");
+const TRK_COLS=[["date","Date","date",120],["vendor","Vendor / Payee","txt",150],["cost","Total Cost","num",100],["desc","Description","txt",180],["category","Category","txt",150],["subcategory","Subcategory","txt",130],["dept","Dept","txt",90],["project","Project","txt",110],["account","QuickBooks Category","qb",200],["method","Payment Method","sel",140],["pstatus","Payment Status","sel",140],["requestedBy","Requested By","txt",120],["approvedBy","Approved By","txt",120],["approvalDate","Approval Date","date",120],["contractReq","Contract Req?","chk",90],["contractSigned","Signed?","chk",80],["grantable","Grantable?","chk",90],["grantPct","Grant %","num",80]];
+function Tracker({tracker,setTracker,expenses,settings,closes={}}){
+  const [q,setQ]=useState(""); const [statusF,setStatusF]=useState("All"); const [srcF,setSrcF]=useState("All entries");
+  const locked=(r)=>!!(r&&r.date&&closes[FIN.monthOf(r.date)]);
+  const lockMsg=(r)=>window.alert(`${FIN.monthLabel(FIN.monthOf(r.date))} is closed, so its entries are locked. Reopen the month under Finance & Monthly Report to change it.`);
   const blank=()=>({id:uid("t"),date:"",vendor:"",cost:0,desc:"",category:"",subcategory:"",dept:"DSP",project:"Miami 2027 Convention",account:"",method:"—",pstatus:"Not started",requestedBy:"",approvedBy:"",approvalDate:"",contractReq:false,contractSigned:false,grantable:false,grantPct:0,budgetLineId:""});
   const add=()=> setTracker([blank(),...tracker], "Added expense-tracker entry");
-  const patch=(id,f,v)=> setTracker(tracker.map(r=>r.id===id?{...r,[f]:v}:r));
-  const del=(r)=> setTracker(tracker.filter(x=>x.id!==r.id), `Deleted tracker entry ${r.vendor||""}`);
+  const patch=(id,f,v)=>{ const cur=tracker.find(r=>r.id===id); if(locked(cur)){ lockMsg(cur); return; } if(f==="date"&&closes[FIN.monthOf(v)]){ window.alert(`${FIN.monthLabel(FIN.monthOf(v))} is closed. Pick a date in an open month.`); return; } setTracker(tracker.map(r=>r.id===id?{...r,[f]:v}:r)); };
+  const del=(r)=>{ if(locked(r)){ lockMsg(r); return; } setTracker(tracker.filter(x=>x.id!==r.id), `Deleted tracker entry ${r.vendor||""}`); };
   const expList=expenses||[];
   const lineLabel=(id)=>{ const e=expList.find(x=>x.id===id); return e?`${e.item}`:""; };
   const byCat=useMemo(()=>{ const g={}; expList.forEach(e=>{(g[e.category]=g[e.category]||[]).push(e);}); return g; },[expList]);
-  const filtered=tracker.filter(r=>(statusF==="All"||r.pstatus===statusF)&&(q===""||(r.vendor+r.desc+r.category+r.account+lineLabel(r.budgetLineId)).toLowerCase().includes(q.toLowerCase())));
+  const SRC_FILTERS={"All entries":()=>true,"Not yet in QuickBooks":r=>!r.verified,"No budget line":r=>!r.budgetLineId,"QuickBooks coded differently":r=>!!r.qbDiff};
+  const filtered=tracker.filter(r=>SRC_FILTERS[srcF](r)&&(statusF==="All"||r.pstatus===statusF)&&(q===""||(r.vendor+r.desc+r.category+r.account+lineLabel(r.budgetLineId)).toLowerCase().includes(q.toLowerCase())));
   const spent=filtered.reduce((a,r)=>a+(r.cost||0),0); const lineById=Object.fromEntries((expenses||[]).map(e=>[e.id,e])); const trkGrant=(r)=>{ const ln=lineById[r.budgetLineId]; if(ln) return (r.cost||0)*grantFrac(ln,settings||{}); return r.grantable?(r.cost||0)*(r.grantPct||0)/100:0; }; const grantAmt=filtered.reduce((a,r)=>a+trkGrant(r),0);
   const untagged=tracker.filter(r=>!r.budgetLineId).length;
-  const exportCSV=()=>{ const head=["Date","Vendor","Total Cost","Description","Category","Subcategory","Dept","Project","QB Account Line","Payment Method","Payment Status","Requested By","Approved By","Approval Date","Contract Req","Contract Signed","Grantable","Grant %","Grant Amount","Budget Line"];
-    const lines=[head.join(",")].concat(tracker.map(r=>[r.date,r.vendor,r.cost,r.desc,r.category,r.subcategory,r.dept,r.project,r.account,r.method,r.pstatus,r.requestedBy,r.approvedBy,r.approvalDate,r.contractReq?"Yes":"No",r.contractSigned?"Yes":"No",r.grantable?"Yes":"No",r.grantPct,(r.grantable?(r.cost*r.grantPct/100):0).toFixed(2),lineLabel(r.budgetLineId)].map(x=>`"${String(x??"").replace(/"/g,'""')}"`).join(",")));
+  const lineQb=(r)=>{ const ln=expList.find(x=>x.id===r.budgetLineId); return ln?ln.qbCategory||"":""; };
+  const blankQb=tracker.filter(r=>!r.account&&lineQb(r)).length;
+  const fillQb=()=> setTracker(tracker.map(r=>(!r.account&&lineQb(r))?{...r,account:lineQb(r)}:r), `Filled ${blankQb} blank QuickBooks categories from their budget lines`);
+  const exportCSV=()=>{ const head=["Date","Vendor","Total Cost","Description","Category","Subcategory","Dept","Project","QuickBooks Category","QB Class","Payment Method","Payment Status","Requested By","Approved By","Approval Date","Contract Req","Contract Signed","Grantable","Grant %","Grant Amount","Budget Line"];
+    const lines=[head.join(",")].concat(tracker.map(r=>[r.date,r.vendor,r.cost,r.desc,r.category,r.subcategory,r.dept,r.project,qbLabel(r.account),(lineById[r.budgetLineId]?qbClass(lineById[r.budgetLineId].entity):""),r.method,r.pstatus,r.requestedBy,r.approvedBy,r.approvalDate,r.contractReq?"Yes":"No",r.contractSigned?"Yes":"No",r.grantable?"Yes":"No",r.grantPct,(r.grantable?(r.cost*r.grantPct/100):0).toFixed(2),lineLabel(r.budgetLineId)].map(x=>`"${String(x??"").replace(/"/g,'""')}"`).join(",")));
     downloadFile(lines.join("\n"),"convention_expense_tracker.csv","text/csv"); };
   return <div className="space-y-5">
     <SectionTitle sub="Log every committed cost, then tag it to a budget line so it rolls up into that line's Actual on the Budget tab. Grant amount follows the tagged budget line’s grant tier and undergrad share.">Expense Tracker</SectionTitle>
@@ -3554,24 +3965,28 @@ function Tracker({tracker,setTracker,expenses,settings}){
     <div className="flex flex-wrap items-center gap-3">
       <div className="flex items-center gap-2 px-3 py-2 rounded-md" style={{background:"#fff",border:`1px solid ${C.line}`}}><Search size={15} style={{color:C.muted}}/><input value={q} onChange={e=>setQ(e.target.value)} placeholder="Search vendor, item, account…" className="outline-none text-sm" style={{width:220}}/></div>
       <Select value={statusF} onChange={setStatusF} options={["All",...PAY_STATUS]} w={150}/>
+      <Select value={srcF} onChange={setSrcF} options={Object.keys(SRC_FILTERS)} w={210}/>
       <button onClick={add} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-white text-sm font-semibold" style={{background:C.deep}}><Plus size={15}/>Add expense</button>
       <button onClick={exportCSV} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-semibold" style={{background:C.chip,color:C.deep}}><Download size={15}/>Export CSV</button>
+      {blankQb>0&&<button onClick={fillQb} className="flex items-center gap-1.5 px-3 py-2 rounded-md text-sm font-semibold" style={{background:C.goldSoft,color:C.goldInk,border:`1px solid ${C.gold}`}} title="Sets each blank QuickBooks Category to its budget line's category. Check against how QuickBooks actually coded the transaction.">Fill {blankQb} blank QB categor{blankQb===1?"y":"ies"} from budget line</button>}
     </div>
     <Card pad={false} style={{overflow:"hidden"}}>
       <div className="overflow-x-auto"><table className="text-sm" style={{borderCollapse:"collapse",minWidth:2120}}>
-        <thead><tr style={{background:C.deep,color:"#dfe9e8"}} className="text-[11px] uppercase tracking-wide">{TRK_COLS.map(c=><th key={c[0]} className="text-left font-semibold px-3 py-2 whitespace-nowrap">{c[1]}</th>)}<th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Budget Line ⤴</th><th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Grant $</th><th></th></tr></thead>
+        <thead><tr style={{background:C.deep,color:"#dfe9e8"}} className="text-[11px] uppercase tracking-wide">{TRK_COLS.map(c=><th key={c[0]} className="text-left font-semibold px-3 py-2 whitespace-nowrap">{c[1]}</th>)}<th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Source</th><th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Budget Line ⤴</th><th className="px-3 py-2 text-left font-semibold whitespace-nowrap">Grant $</th><th></th></tr></thead>
         <tbody>
-          {filtered.length===0 && <tr><td colSpan={TRK_COLS.length+3} className="px-4 py-10 text-center" style={{color:C.muted}}>No expenses logged yet. Add your first committed cost to start tracking.</td></tr>}
-          {filtered.map(r=><tr key={r.id} style={{borderBottom:`1px solid ${C.line}`}}>
+          {filtered.length===0 && <tr><td colSpan={TRK_COLS.length+4} className="px-4 py-10 text-center" style={{color:C.muted}}>No expenses logged yet. Add your first committed cost to start tracking.</td></tr>}
+          {filtered.map(r=><tr key={r.id} style={{borderBottom:`1px solid ${C.line}`,background:locked(r)?"#f6f8f7":"transparent"}}>
             {TRK_COLS.map(c=><td key={c[0]} className="px-3 py-2 whitespace-nowrap">
               {c[2]==="txt"&&<TxtCell value={r[c[0]]} onChange={v=>patch(r.id,c[0],v)} w={c[3]}/>}
               {c[2]==="num"&&<NumCell value={r[c[0]]} onChange={v=>patch(r.id,c[0],v)} prefix={c[0]==="cost"?"$":""} w={c[3]} step="0.01"/>}
               {c[2]==="date"&&<input type="date" value={r[c[0]]||""} onChange={e=>patch(r.id,c[0],e.target.value)} className="px-2 py-1 text-sm rounded-md outline-none" style={{border:`1px solid ${C.line}`,width:c[3]}}/>}
               {c[2]==="sel"&&<Select value={r[c[0]]} onChange={v=>patch(r.id,c[0],v)} options={c[0]==="method"?PAY_METHOD:PAY_STATUS} w={c[3]}/>}
+              {c[2]==="qb"&&<div><QbSelect value={r.account||""} onChange={v=>patch(r.id,"account",v)} w={c[3]} warnBlank/>{!r.account&&lineQb(r)&&<div className="text-[10px]" style={{color:C.muted}}>line default: {qbLabel(lineQb(r))}</div>}</div>}
               {c[2]==="chk"&&<input type="checkbox" checked={!!r[c[0]]} onChange={e=>patch(r.id,c[0],e.target.checked)} style={{width:16,height:16,accentColor:C.deep}}/>}
             </td>)}
+            <td className="px-3 py-2 whitespace-nowrap"><SourceBadge r={r} locked={locked(r)}/></td>
             <td className="px-3 py-2 whitespace-nowrap">
-              <select value={r.budgetLineId||""} onChange={e=>patch(r.id,"budgetLineId",e.target.value)} className="px-2 py-1 text-sm outline-none rounded-md font-medium" style={{border:`1px solid ${r.budgetLineId?C.line:C.warn}`,background:"#fff",width:210,color:r.budgetLineId?C.ink:C.warn}}>
+              <select value={r.budgetLineId||""} onChange={e=>{ if(locked(r)){ lockMsg(r); return; } const id=e.target.value; const ln=expList.find(x=>x.id===id); setTracker(tracker.map(x=>x.id===r.id?{...x,budgetLineId:id,account:x.account||(ln&&ln.qbCategory)||""}:x)); }} className="px-2 py-1 text-sm outline-none rounded-md font-medium" style={{border:`1px solid ${r.budgetLineId?C.line:C.warn}`,background:"#fff",width:210,color:r.budgetLineId?C.ink:C.warn}}>
                 <option value="">— tag to a budget line —</option>
                 {Object.entries(byCat).map(([cat,rows])=><optgroup key={cat} label={cat}>{rows.map(e=><option key={e.id} value={e.id}>{e.item}</option>)}</optgroup>)}
               </select>

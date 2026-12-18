@@ -1,3 +1,17 @@
+# Dec 18, 2026 — QuickBooks categories, receipts, imports, monthly close
+
+Replaces the earlier Dec 18 GL zip; upload this one only. **Run `supabase/04_finance_receipts.sql` once** (private receipts bucket).
+
+- QuickBooks categories (GL lines): `src/qbCategories.js` lists the 31 categories with FY27 account numbers. Budget patch `budget-2026-12-18-qb` puts one on every budget line (FY26 Denver coding as precedent); class follows who pays (90 / 20 / 75).
+- Budget → **By GL**: budget vs actual per category × class, line drill-down, CSV.
+- Budget → **Finance & Monthly Report** (new, admin only, key `dsp_hub_finance_v3`):
+  - **Add receipt**: date, vendor, total, budget line, category, photo/PDF (private bucket). Logs to the tracker as "Receipt · not in QB".
+  - **Import QuickBooks**: Transaction Detail by Account CSV. Verifies matching receipts and logged entries (same amount, within 21 days), skips anything already imported, suggests budget lines (learns vendor → line), review table before anything saves.
+  - **Import registrations**: Casey's full order export. Map ticket types to Income lines once (saved), refunds left out, fills Income actuals, saves a dated snapshot.
+  - **Monthly report**: budget vs actual by category and class (month + to date), income by tier with purchase rates and sales pace, open items, transactions. Report (.doc), Print/PDF, CSV, copy-email. **Close month** locks that month's tracker entries; Reopen undoes it.
+- Expense Tracker: QuickBooks Category dropdown, Source column (In QuickBooks / Receipt / Manual, receipt link, "QB coded differently"), filters for not-in-QB / no line / coded differently, "Fill blank QB categories from budget line".
+- Service worker version `hub-2026-12-18`.
+
 # Dec 16, 2026 (end of day) — kids/teens tickets + cleanup
 
 - Budget part 4 (`budget-2026-12-16d`): Kids 4–12 $165 and Teens 13–18 $290 tickets (meals only, qty 0 to start); registration windows read "Jan 25 – Jun 15"; guest tours at website prices (Little Havana $100, Wynwood $125); Saturday wine tasting $250, same as cigar.

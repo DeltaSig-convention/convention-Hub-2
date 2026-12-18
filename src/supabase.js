@@ -149,3 +149,20 @@ export function cacheLoad(email){
 export function meCacheSave(me){ try { localStorage.setItem("hub_me_v1", JSON.stringify(me)); } catch(e) {} }
 export function meCacheLoad(email){ try { const m = JSON.parse(localStorage.getItem("hub_me_v1") || "null"); return m && m.email && m.email.toLowerCase() === String(email||"").toLowerCase() ? m : null; } catch(e){ return null; } }
 export function clearOffline(){ try { localStorage.removeItem(CACHE_KEY); localStorage.removeItem("hub_me_v1"); } catch(e) {} }
+
+/* ---- receipts, backed by a PRIVATE Supabase Storage bucket ("hub-receipts", admin only).
+        Run supabase/04_finance_receipts.sql once. Files are opened with short-lived links. ---- */
+export async function uploadReceipt(file){
+  try {
+    const ext = (file.name.split(".").pop() || "jpg").toLowerCase().replace(/[^a-z0-9]/g,"");
+    const path = `${new Date().toISOString().slice(0,7)}/${Date.now()}-${Math.random().toString(36).slice(2,8)}.${ext}`;
+    const { error } = await supabase.storage.from("hub-receipts").upload(path, file, { upsert: false, contentType: file.type || undefined });
+    if (error) { console.error(error); return { error: error.message || "Upload failed" }; }
+    return { path };
+  } catch (e) { console.error(e); return { error: String(e.message || e) }; }
+}
+export async function receiptLink(path){
+  const { data, error } = await supabase.storage.from("hub-receipts").createSignedUrl(path, 60 * 10);
+  if (error) { console.error(error); return null; }
+  return data?.signedUrl || null;
+}

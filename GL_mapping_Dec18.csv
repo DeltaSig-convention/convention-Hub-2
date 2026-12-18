@@ -1,0 +1,81 @@
+Budget category,Budget line,Account,QuickBooks category,Class,Estimate (base),Note
+Staff & Volunteer Operations,Preperation Costs,6806,Event: Travel (Members and Staff),90 Convention,2000,"Site visits. QuickBooks often codes these receipts to Airfare, Taxis, Car Rental, Parking — set per entry in the tracker; they still roll up to this line."
+Staff & Volunteer Operations,"Staff & Volunteer Clothing (Polos, Name Badges)",6808,Other Supplies/Decor,90 Convention,2000,FY26 'Staff and volunteers Clothing' coded Other Supplies.
+Staff & Volunteer Operations,Staff Appreciation Gift,6730,Recognition Awards & Gifts,90 Convention,500,"Gifts to staff and volunteers. If these are gift cards to employees, use Staff Bonus (Gift Cards) — Courtney."
+Staff & Volunteer Operations,Staff Compensation,5013,Staff Bonus (Gift Cards),90 Convention,6000,The $6K staff compensation line. Closest QuickBooks category; Courtney to confirm (payroll may post to 5013 Bonus - Staff instead).
+Staff & Volunteer Operations,Staff Ed Time,,None (no spend posts),90 Convention,0,$0 grantability allocation of staff time; no spend posts.
+Staff & Volunteer Operations,Staff Lodging,6806,Event: Location/Lodging/F&B,90 Convention,30000,Staff rooms in the hotel block. FY26 precedent.
+Staff & Volunteer Operations,Staff Per Diem,6806,Event: Travel (Members and Staff),90 Convention,7000,FY26 'Per Diem for staff' coded Event Travel.
+Staff & Volunteer Operations,Staff Transportation,6806,Event: Travel (Members and Staff),90 Convention,8000,Staff flights. FY26 'Staff Flights' coded Event Travel.
+Staff & Volunteer Operations,Staff Transportation (Ground),6806,Event: Travel (Members and Staff),90 Convention,1000,Convention-week Ubers. Site-visit rides can post to Taxis/Shared Rides; set it per entry in the tracker.
+Staff & Volunteer Operations,"Tipping (hotel staff, drivers)",6806,Event: Location/Lodging/F&B,90 Convention,500,FY26 'Tipping for Hotel Staff' coded Location/Lodging/F&B.
+Staff & Volunteer Operations,Truck Driving/Logistics,6806,Event: Travel (Members and Staff),90 Convention,2000,FY26 'Staff Driving' coded Event Travel.
+Staff & Volunteer Operations,Valet at Hotel,6806,Event: Travel (Members and Staff),90 Convention,1000,Convention-week valet.
+Staff & Volunteer Operations,Volunteer Room Blocks,6806,Event: Location/Lodging/F&B,90 Convention,4000,Volunteer rooms in the hotel block.
+Staff & Volunteer Operations,Volunteer Training Materials,6330,Copying/Printing,90 Convention,100,Printed training materials.
+Convention Technology & Digital Infrastructure,AV for Main Programming,6806,Event: Location/Lodging/F&B,90 Convention,55000,Pixel Point AV. FY26 'AV costs' coded Location/Lodging/F&B.
+Convention Technology & Digital Infrastructure,"AV — Foundation (Pinnacle foyer package, Friday half + evening operator)",6806,Event: Location/Lodging/F&B,20 Foundation,6381,Foundation share of Pinnacle AV. FY26 Foundation 'AV and Lighting' same.
+Convention Technology & Digital Infrastructure,Badge Printing Technology and Registration,6515,Software Subscriptions and Applications,90 Convention,9000,Registration / badge platform.
+Convention Technology & Digital Infrastructure,Onsite Wi-Fi/Tech Rentals,6806,Event: Location/Lodging/F&B,90 Convention,15000,Encore fees and Wi-Fi billed through the hotel. FY26 coded AV to Location/Lodging/F&B.
+Convention Technology & Digital Infrastructure,"UG Ed — Pinnacle Live AV, education breakouts",6806,Event: Location/Lodging/F&B,90 Convention,0,Pinnacle AV for education breakouts.
+Convention Technology & Digital Infrastructure,Website and Attendee Hub,6515,Software Subscriptions and Applications,90 Convention,34000,"Website + Hub. If Casey bills as a contractor, Courtney may use 6420 Contract Services (not in the category list)."
+Attendee Experience & Gift Materials,"Convention Gift Bag Items (Socks, Notebook, Pen, Pin, Stickers)",6808,Other Supplies/Decor,90 Convention,18900,FY26 gift bag items coded Other Supplies.
+Attendee Experience & Gift Materials,DSP Chapter Flags,6808,Other Supplies/Decor,90 Convention,1000,FY26 'Chapter flags' coded Other Supplies.
+Attendee Experience & Gift Materials,Guest Gift Bags,6808,Other Supplies/Decor,90 Convention,3500,FY26 'S/G gift bags' coded Other Supplies.
+Attendee Experience & Gift Materials,"Lanyards, Nametags, Ribbons",6330,Copying/Printing,90 Convention,3780,"FY26 nametags, lanyards, ribbons coded Copying/Printing."
+Attendee Experience & Gift Materials,Main Area Decor,6808,Other Supplies/Decor,90 Convention,10000,
+Attendee Experience & Gift Materials,"Product Orders (Fez, Badge, etc)",6808,Other Supplies/Decor,90 Convention,5000,FY26 'Fez orders' coded Other Supplies.
+Event Production & General Program Needs,Banquet Decor,6808,Other Supplies/Decor,90 Convention,3000,FY26 coded banquet centerpieces to Event: Activities & Supplies.
+Event Production & General Program Needs,Brotherhood Circles,6806,Event: Location/Lodging/F&B,90 Convention,500,FY26 'Brotherhood Circles Evening Event' coded Location/Lodging/F&B.
+Event Production & General Program Needs,Closing Dance Party (tentative) — DJ & lighting,6742,Entertainment,90 Convention,500,FY26 opening-night entertainment coded Entertainment.
+Event Production & General Program Needs,Educational Sessions,6806,Event: Activities & Supplies,90 Convention,21620,FY26 pillar education sessions coded Event Activities.
+Event Production & General Program Needs,Guest Experience Activities (Day 1/Day 2 Events),6742,Entertainment,90 Convention,7000,FY26 guest 'Event Day 1/Day 2' coded Entertainment.
+Event Production & General Program Needs,History Library — archive display (in the Housing Experience room),6806,Event: Activities & Supplies,90 Convention,1000,FY26 'History Library Tours' coded Event Activities.
+Event Production & General Program Needs,Housing Experience + History Library — room build (Palmetto 11),6806,Event: Activities & Supplies,75 Housing,5000,Housing pays; NHC reimburses.
+Event Production & General Program Needs,Michelle's Closet — Men's Wearhouse kits (fund cost),6806,Event: Activities & Supplies,20 Foundation,54206,Foundation's Michelle's Closet fund. Courtney to confirm.
+Event Production & General Program Needs,Michelle's Closet — tailoring (Thursday),6806,Event: Activities & Supplies,20 Foundation,3200,
+Event Production & General Program Needs,Pilgrim’s Degree Supplies,6806,Event: Activities & Supplies,90 Convention,500,FY26 precedent.
+Event Production & General Program Needs,Pillar Street — Silent auction vendor (Qtego),6806,Event: Activities & Supplies,20 Foundation,6120,FY26 'Auction Company' coded 6806 Event Expense (parent).
+Event Production & General Program Needs,"Pillar Street — storefronts, passports & activities",6806,Event: Activities & Supplies,20 Foundation,5500,
+Event Production & General Program Needs,Pre Con Golf Tournament,6742,Entertainment,90 Convention,3750,
+Event Production & General Program Needs,"Professional MC, Thu–Sat (Fraternity 50%)",6744,Speakers and Interpreters,90 Convention,1950,
+Event Production & General Program Needs,Saturday Alumni Experiences — fixed costs (wine + cigar),6742,Entertainment,20 Foundation,3924,Wine honorarium + cigar rolling.
+Event Production & General Program Needs,"Singing Pilgrims Support (accompanist, supplies)",6806,Event: Activities & Supplies,90 Convention,500,FY26 'Singing Pilgrims Accompanist' coded Event Activities.
+Event Production & General Program Needs,UG Ed — Education facilitators + roundtable presenters,6744,Speakers and Interpreters,90 Convention,0,
+Event Production & General Program Needs,UG Ed — Friday Explore program (Museum of Discovery & Science),6806,Event: Activities & Supplies,90 Convention,3380,
+Event Production & General Program Needs,UG Ed — Palmetto breakout room rental (education sessions),6806,Event: Location/Lodging/F&B,90 Convention,0,Meeting room rental from the hotel.
+Event Production & General Program Needs,UG Ed — Saturday service project (partner TBD),6806,Event: Activities & Supplies,90 Convention,0,
+Event Production & General Program Needs,UG Ed — Undergrad buses (305 Transportation),6806,Event: Travel (Members and Staff),90 Convention,0,Undergrad buses. FY26 guest transportation used Other Travel.
+Event Production & General Program Needs,Welcome Night Decor,6808,Other Supplies/Decor,90 Convention,500,FY26 coded banquet centerpieces to Event: Activities & Supplies; decor fits Other Supplies/Decor by name.
+Food & Beverage (F&B),Alcove Society Reception & Lunch (Palmetto 7),6806,Event: Location/Lodging/F&B,20 Foundation,5000,FY26 '1899 Society Event' precedent.
+Food & Beverage (F&B),Board Meeting Meals,6523,Board Meetings Expense,90 Convention,25000,FY26 board meals coded Board Meetings & Engagement (class 10 GA). Counts toward the hotel F&B minimum.
+Food & Beverage (F&B),Coffee & Snack Stations,6806,Event: Location/Lodging/F&B,90 Convention,12000,FY26 'Coffee and Snack Stations' precedent.
+Food & Beverage (F&B),Final Night Banquet,6806,Event: Location/Lodging/F&B,90 Convention,86400,FY26 'Saturday Awards Banquet' precedent.
+Food & Beverage (F&B),Guest Reception,6806,Event: Location/Lodging/F&B,90 Convention,2000,Hotel catering. FY26 'Spouse Luncheons' used Food & Beverage (6741).
+Food & Beverage (F&B),Pillar Street Catering (Majestic Foyer food stations),6806,Event: Location/Lodging/F&B,20 Foundation,43605,FY26 'Foundation Reception' precedent.
+Food & Beverage (F&B),Welcome Night Reception,6806,Event: Location/Lodging/F&B,90 Convention,40500,FY26 'Welcome Reception' precedent.
+"Ceremony, Awards & Recognition",Carnations for Bond Eternal,6806,Event: Activities & Supplies,90 Convention,500,FY26 precedent.
+"Ceremony, Awards & Recognition",Color Guard Honorarium & Parking,6806,Event: Activities & Supplies,90 Convention,200,FY26 'Color Guard Donation' + parking precedent.
+"Ceremony, Awards & Recognition",Pilgrim Certificates,6806,Event: Activities & Supplies,90 Convention,200,FY26 precedent.
+"Marketing, Media & Promotions",Direct Mail – Alumni Registration Drive,6521,Social Media/Advertising/PR,90 Convention,3000,Postage on the mailing can post to Postage & Shipping per entry.
+"Marketing, Media & Promotions",Headshots,6521,Social Media/Advertising/PR,90 Convention,5000,
+"Marketing, Media & Promotions",Photographer & Videographer,6521,Social Media/Advertising/PR,90 Convention,4000,FY26 'Photographer and Videographer' precedent.
+Governance & Board Meetings,Board Meeting AV,6523,Board Meetings Expense,90 Convention,500,FY26 board items coded 10 GA class.
+Governance & Board Meetings,Board Meeting Products (Swag),6523,Board Meetings Expense,90 Convention,2000,FY26 'Board and Management Polos' precedent.
+Governance & Board Meetings,Board Requests,6523,Board Meetings Expense,90 Convention,500,
+Governance & Board Meetings,Foundation Board Room Costs,6523,Board Meetings Expense,90 Convention,500,FY26 coded this to 20 Foundation class.
+Governance & Board Meetings,Housing Corp Meeting Expenses,6523,Board Meetings Expense,75 Housing,500,
+Foundation Stewardship & Advancement,Campaign Celebration,6806,Event: Location/Lodging/F&B,20 Foundation,0,
+Foundation Stewardship & Advancement,Donor thank-yous — framed portraits (top 20),6730,Recognition Awards & Gifts,20 Foundation,1200,
+Foundation Stewardship & Advancement,"Foundation budget v6 — other lines (signage, donor gifts, fees, contingency)",6806,Event: Activities & Supplies,20 Foundation,11109,Catch-all until itemized from Foundation budget v6.
+Foundation Stewardship & Advancement,Foundation staff expense,6806,Event: Travel (Members and Staff),20 Foundation,3000,
+Foundation Stewardship & Advancement,"No. 1 Pillar Street — Next Era wall, signage, coffee & water",6806,Event: Location/Lodging/F&B,20 Foundation,2500,"Mixed: wall printing ($1,000) can post to Copying/Printing per entry."
+Foundation Stewardship & Advancement,No. 1 Pillar Street — lounge furniture & décor,6806,Event: Location/Lodging/F&B,20 Foundation,1500,FY26 'Delta Lounge' precedent.
+Foundation Stewardship & Advancement,Paddles + donor ribbons,6808,Other Supplies/Decor,20 Foundation,500,FY26 'Paddles' + 'Ribbons' precedent.
+Foundation Stewardship & Advancement,"Professional MC, Thu–Sat (Foundation 50%)",6744,Speakers and Interpreters,20 Foundation,1950,
+Foundation Stewardship & Advancement,Room Drops for Donors,6806,Event: Location/Lodging/F&B,20 Foundation,1000,FY26 'Room Drops' precedent.
+"Shipping, Supplies & Miscellaneous Logistics",AV Equipment Rentals (if not attached to sessions),6806,Event: Location/Lodging/F&B,90 Convention,2000,
+"Shipping, Supplies & Miscellaneous Logistics",General Shipping & Storage,6320,Postage & Shipping,90 Convention,4000,FY26 'Shipping' precedent.
+"Shipping, Supplies & Miscellaneous Logistics",Miscellaneous,6806,Event: Activities & Supplies,90 Convention,10000,FY26 'Misc.' coded 6806 Event Expense (parent).
+Undergraduate Delegate Hotel & Meals,Hotel,6806,Event: Location/Lodging/F&B,90 Convention,26000,
+Undergraduate Delegate Hotel & Meals,Meals,6806,Event: Location/Lodging/F&B,90 Convention,13000,"Assumes hotel meal functions. If paid as cash per diem, use Per Diem."
